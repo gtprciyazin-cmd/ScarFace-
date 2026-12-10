@@ -2,68 +2,44 @@
 #include "../config.hpp"
 #include <algorithm>
 
-// item_view_base: address of the C_EconItemView struct (inline, not a pointer).
-// Forces the game client to use fallback (local) values instead of Steam inventory.
-static void force_fallback(const Process& proc, uintptr_t item_view_base) {
-    // Setting m_iItemIDHigh to 0xFFFFFFFF makes the game treat this as
-    // a "no Steam item" and fall back to the m_nFallback* fields.
-    proc.write<uint32_t>(item_view_base + cfg::econ_item::m_iItemIDHigh, 0xFFFFFFFF);
-    proc.write<uint32_t>(item_view_base + cfg::econ_item::m_iItemIDLow,  0xFFFFFFFF);
-    proc.write<bool>    (item_view_base + cfg::econ_item::m_bInitialized, true);
+// ----- Force CEconItemView to use fallback (local) values -----
+static void force_fallback(const Process& proc, uintptr_t item_view) {
+    proc.write<uint32_t>(item_view + cfg::econ_item::m_iItemIDHigh, 0xFFFFFFFFu);
+    proc.write<uint32_t>(item_view + cfg::econ_item::m_iItemIDLow,  0xFFFFFFFFu);
+    proc.write<bool>    (item_view + cfg::econ_item::m_bInitialized, true);
 }
 
-static void apply_weapon_skin(const Process& proc, uintptr_t weapon_ptr,
-                               const SkinEntry& e) {
-    if (!weapon_ptr) return;
+// ----- Apply skin to a weapon/wearable entity -----
+static void apply_entity_skin(const Process& proc, uintptr_t wp,
+                               int paint_kit, int seed, float wear,
+                               int stat_trak, uint16_t def_override = 0)
+{
+    if (!wp) return;
 
-    // Write fallback fields directly on the C_EconEntity
-    proc.write<int>  (weapon_ptr + cfg::econ_entity::m_nFallbackPaintKit, e.paint_kit);
-    proc.write<int>  (weapon_ptr + cfg::econ_entity::m_nFallbackSeed,     e.seed);
-    proc.write<float>(weapon_ptr + cfg::econ_entity::m_flFallbackWear,    e.wear);
-    proc.write<int>  (weapon_ptr + cfg::econ_entity::m_nFallbackStatTrak,
-                      e.stat_trak >= 0 ? e.stat_trak : -1);
+    proc.write<int>  (wp + cfg::econ_entity::m_nFallbackPaintKit, paint_kit);
+    proc.write<int>  (wp + cfg::econ_entity::m_nFallbackSeed,     seed);
+    proc.write<float>(wp + cfg::econ_entity::m_flFallbackWear,    wear);
+    proc.write<int>  (wp + cfg::econ_entity::m_nFallbackStatTrak, stat_trak);
 
-    // Force item view to use fallback
-    uintptr_t item_view = weapon_ptr
-        + cfg::econ_entity::m_AttributeManager
-        + cfg::attr_container::m_Item;
-
+    uintptr_t item_view = wp + cfg::econ_entity::m_AttributeManager
+                             + cfg::attr_container::m_Item;
     force_fallback(proc, item_view);
 
-    // Quality: 3 = strange (shows StatTrak counter), 0 = normal
-    int quality = (e.stat_trak >= 0) ? 3 : 0;
-    proc.write<int>(item_view + cfg::econ_item::m_iEntityQuality, quality);
+    if (def_override)
+        proc.write<uint16_t>(item_view + cfg::econ_item::m_iItemDefinitionIndex, def_override);
+
+    proc.write<int>(item_view + cfg::econ_item::m_iEntityQuality,
+                    stat_trak >= 0 ? 3 : 0);
 }
 
-static void apply_glove_skin(const Process& proc, uintptr_t pawn_ptr,
-                              const GloveEntry& g) {
-    if (!pawn_ptr || !g.def_index) return;
-
-    // m_EconGloves is an inline C_EconItemView on the pawn at 0x17A0.
-    uintptr_t glove_view = pawn_ptr + cfg::cs_pawn::m_EconGloves;
-
-    proc.write<uint16_t>(glove_view + cfg::econ_item::m_iItemDefinitionIndex, g.def_index);
-    proc.write<int>     (glove_view + cfg::econ_item::m_iEntityQuality, 3);
-    force_fallback(proc, glove_view);
-
-    // Glove paint/wear: stored differently from weapons (no m_nFallback* on glove entity).
-    // The simplest reliable approach is writing to the NetworkedDynamicAttributes
-    // attribute list, which requires parsing CAttributeList -- complex.
-    // For now: def_index + fallback override is enough to swap the glove model.
-    // Paint kit on gloves requires a separate write; mark as TODO until confirmed offset.
-    // TODO: find m_nFallbackPaintKit relative to the glove entity if gloves are
-    //       separate entities (inspect with ReClass: search C_CSPlayerPawn for
-    //       C_EconWearable child entities and read their C_EconEntity layout).
-    (void)g.paint_kit;
-    (void)g.seed;
-    (void)g.wear;
-}
-
-static const SkinEntry* find_entry(const std::vector<SkinEntry>& skins,
-                                    uint16_t def) {
+static const SkinEntry* find_entry(const std::vector<SkinEntry>& skins, uint16_t def) {
     for (const SkinEntry& e : skins)
         if (e.def_index == def) return &e;
     return nullptr;
+}
+
+static bool is_glove_def(uint16_t def) {
+    return (def >= 5027 && def <= 5035) || def == 4725 || def == 4768;
 }
 
 void skinchanger_tick(const Process& proc,
@@ -76,40 +52,39 @@ void skinchanger_tick(const Process& proc,
     uintptr_t entity_list = proc.read<uintptr_t>(client_base + cfg::rva::dwEntityList);
     if (!entity_list) return;
 
-    // ---- Weapons ----
-    if (!s.skins.empty()) {
-        uintptr_t wsvc = proc.read<uintptr_t>(local_pawn_ptr + cfg::pawn::m_pWeaponServices);
-        if (wsvc) {
-            // C_NetworkUtlVectorBase<CHandle<>>:
-            //   +0x00: ptr to handle array
-            //   +0x10: int32 element count
-            uintptr_t handles_ptr = proc.read<uintptr_t>(wsvc + cfg::weapon_services::m_hMyWeapons);
-            int count             = proc.read<int>(wsvc + cfg::weapon_services::m_hMyWeapons + 0x10);
-            count = std::clamp(count, 0, 64);
+    uintptr_t wsvc = proc.read<uintptr_t>(local_pawn_ptr + cfg::pawn::m_pWeaponServices);
+    if (!wsvc) return;
 
-            for (int i = 0; i < count; ++i) {
-                uint32_t handle = proc.read<uint32_t>(handles_ptr + 4ULL * i);
-                if (!handle || handle == 0xFFFFFFFF) continue;
+    uintptr_t handles_ptr = proc.read<uintptr_t>(wsvc + cfg::weapon_services::m_hMyWeapons);
+    int count             = proc.read<int>(wsvc + cfg::weapon_services::m_hMyWeapons + 0x10);
+    count = std::clamp(count, 0, 64);
 
-                uint32_t idx    = handle & 0x7FFF;
-                uintptr_t chunk = proc.read<uintptr_t>(entity_list + 0x10 + 8ULL * (idx >> 9));
-                if (!chunk) continue;
-                uintptr_t wp = proc.read<uintptr_t>(chunk + 0x78ULL * (idx & 0x1FF));
-                if (!wp) continue;
+    for (int i = 0; i < count; ++i) {
+        uint32_t handle = proc.read<uint32_t>(handles_ptr + 4ULL * i);
+        if (!handle || handle == 0xFFFFFFFFu) continue;
 
-                // Read def index from item view
-                uintptr_t item_view = wp + cfg::econ_entity::m_AttributeManager
-                                        + cfg::attr_container::m_Item;
-                uint16_t def = proc.read<uint16_t>(item_view + cfg::econ_item::m_iItemDefinitionIndex);
-                if (!def) continue;
+        uint32_t idx    = handle & 0x7FFF;
+        uintptr_t chunk = proc.read<uintptr_t>(entity_list + 0x10 + 8ULL * (idx >> 9));
+        if (!chunk) continue;
+        uintptr_t wp = proc.read<uintptr_t>(chunk + 0x78ULL * (idx & 0x1FF));
+        if (!wp) continue;
 
-                const SkinEntry* e = find_entry(s.skins, def);
-                if (e) apply_weapon_skin(proc, wp, *e);
-            }
+        uintptr_t item_view = wp + cfg::econ_entity::m_AttributeManager
+                                 + cfg::attr_container::m_Item;
+        uint16_t def = proc.read<uint16_t>(item_view + cfg::econ_item::m_iItemDefinitionIndex);
+        if (!def) continue;
+
+        // ----- Gloves -----
+        if (is_glove_def(def) && s.gloves.def_index && s.gloves.enabled) {
+            apply_entity_skin(proc, wp, s.gloves.paint_kit, s.gloves.seed,
+                              s.gloves.wear, -1, s.gloves.def_index);
+            continue;
+        }
+
+        // ----- Weapon skin -----
+        const SkinEntry* e = find_entry(s.skins, def);
+        if (e) {
+            apply_entity_skin(proc, wp, e->paint_kit, e->seed, e->wear, e->stat_trak);
         }
     }
-
-    // ---- Gloves ----
-    if (s.gloves.def_index)
-        apply_glove_skin(proc, local_pawn_ptr, s.gloves);
 }

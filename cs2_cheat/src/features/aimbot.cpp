@@ -186,12 +186,22 @@ void aimbot_tick(const Process& proc,
     }
 
     // ---- Apply aim ----
+    // Acquisition ramp: start slow, reach full speed after ~10 frames.
+    // Looks like natural cursor drift toward target rather than a snap.
+    static float s_acq = 0.f;
+    if (best->pawn_ptr != s_lock_pawn) s_acq = 0.f; // reset on new target
+    s_acq = std::min(1.f, s_acq + 0.09f);
+    // smooth multiplier: 1.6x slower at start, normal at full engagement
+    float ramp_smooth = s.smooth * (1.f + 0.6f * (1.f - s_acq));
+
+    // Gaussian noise distribution (bell-curve: mostly small noise, rare large deviations)
+    // More realistic than uniform noise — matches natural hand tremor.
+    static std::normal_distribution<float> gauss(0.f, 1.f);
+
     if (s.silent) {
-        // Silent aim: write ideal this frame, restore next frame
         if (s.humanize) {
-            std::uniform_real_distribution<float> j(-0.035f, 0.035f);
-            ideal.pitch += j(rng);
-            ideal.yaw   += j(rng);
+            ideal.pitch += gauss(rng) * 0.025f;
+            ideal.yaw   += gauss(rng) * 0.025f;
             ideal = normalize_angles(ideal);
         }
         state.saved_angles    = current;
@@ -199,16 +209,15 @@ void aimbot_tick(const Process& proc,
         write_view_angles(proc, client_base, ideal);
     } else {
         float dist_to_ideal = angle_distance(current, ideal);
-        QAngle smoothed = smooth_eased(current, ideal, s.smooth, dist_to_ideal);
+        QAngle smoothed = smooth_eased(current, ideal, ramp_smooth, dist_to_ideal);
         smoothed = normalize_angles(smoothed);
 
         if (s.humanize) {
-            // Jitter proportional to remaining distance — zero at exact center
+            // Gaussian jitter: larger when far (high σ), near-zero when on target
             float remaining = angle_distance(smoothed, ideal);
-            float scale     = std::min(0.14f, remaining * 0.028f);
-            std::uniform_real_distribution<float> j(-scale, scale);
-            smoothed.pitch += j(rng);
-            smoothed.yaw   += j(rng);
+            float sigma     = std::min(0.10f, remaining * 0.022f);
+            smoothed.pitch += gauss(rng) * sigma;
+            smoothed.yaw   += gauss(rng) * sigma;
             smoothed = normalize_angles(smoothed);
         }
 

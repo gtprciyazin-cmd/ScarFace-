@@ -184,16 +184,87 @@ static void draw_fov_circle(float sw, float sh, float fov_deg) {
 static SkinChangerSettings build_skins() {
     SkinChangerSettings s;
     s.enabled = true;
+    // { def_index, paint_kit, seed, wear, stat_trak, name, rarity, category }
     s.skins = {
-        {  7, 490, 0, 0.001f, -1, "AK-47 | Redline"         },
-        { 16,  38, 0, 0.001f, -1, "M4A4 | Howl"             },
-        { 60, 280, 0, 0.001f, -1, "AWP | Asiimov"           },
-        {  1, 490, 0, 0.001f, -1, "Desert Eagle | Blaze"    },
-        {  4, 575, 0, 0.001f, -1, "Glock | Water Elemental" },
-        { 64, 418, 0, 0.001f, -1, "M4A1-S | Hyper Beast"    },
+        // --- Rifles ---
+        {  7,  490, 0, 0.001f, -1, "AK-47 | Redline",           Rarity::Classified, WepCat::Rifle },
+        {  7,  344, 0, 0.001f, -1, "AK-47 | Fire Serpent",      Rarity::Covert,     WepCat::Rifle },
+        {  7,  906, 0, 0.001f, -1, "AK-47 | Wild Lotus",        Rarity::Covert,     WepCat::Rifle },
+        { 16,   38, 0, 0.001f, -1, "M4A4 | Howl",               Rarity::Contraband, WepCat::Rifle },
+        { 16,  410, 0, 0.001f, -1, "M4A4 | Asiimov",            Rarity::Covert,     WepCat::Rifle },
+        { 64,  418, 0, 0.001f, -1, "M4A1-S | Hyper Beast",      Rarity::Covert,     WepCat::Rifle },
+        { 64,  677, 0, 0.001f, -1, "M4A1-S | Hot Rod",          Rarity::Classified, WepCat::Rifle },
+        {  3,   38, 0, 0.001f, -1, "FAMAS | Afterimage",        Rarity::Restricted, WepCat::Rifle },
+        { 27,  490, 0, 0.001f, -1, "Galil | Cerberus",          Rarity::Restricted, WepCat::Rifle },
+        { 10,  490, 0, 0.001f, -1, "SCAR-20 | Bloodsport",      Rarity::Covert,     WepCat::Rifle },
+        { 13,  380, 0, 0.001f, -1, "SG553 | Cyrex",             Rarity::Classified, WepCat::Rifle },
+        // --- Pistols ---
+        {  1,  309, 0, 0.001f, -1, "Desert Eagle | Blaze",      Rarity::Classified, WepCat::Pistol },
+        {  1,  490, 0, 0.001f, -1, "Desert Eagle | Printstream", Rarity::Covert,    WepCat::Pistol },
+        {  4,  575, 0, 0.001f, -1, "Glock | Water Elemental",   Rarity::Restricted, WepCat::Pistol },
+        {  4,   38, 0, 0.001f, -1, "Glock | Fade",              Rarity::Classified, WepCat::Pistol },
+        { 32,  577, 0, 0.001f, -1, "USP-S | Kill Confirmed",    Rarity::Covert,     WepCat::Pistol },
+        { 32,  490, 0, 0.001f, -1, "USP-S | Printstream",       Rarity::Covert,     WepCat::Pistol },
+        { 61,  490, 0, 0.001f, -1, "P2000 | Corticera",         Rarity::Restricted, WepCat::Pistol },
+        { 36,  490, 0, 0.001f, -1, "P250 | Asiimov",            Rarity::Classified, WepCat::Pistol },
+        { 63,  490, 0, 0.001f, -1, "CZ75-Auto | Victoria",      Rarity::Classified, WepCat::Pistol },
+        { 23,  490, 0, 0.001f, -1, "Five-SeveN | Angry Mob",    Rarity::Classified, WepCat::Pistol },
+        // --- Snipers ---
+        { 60,  280, 0, 0.001f, -1, "AWP | Asiimov",             Rarity::Covert,     WepCat::Sniper },
+        { 60,   38, 0, 0.001f, -1, "AWP | Dragon Lore",         Rarity::Covert,     WepCat::Sniper },
+        { 60,  410, 0, 0.001f, -1, "AWP | Neo-Noir",            Rarity::Covert,     WepCat::Sniper },
+        { 40, 1012, 0, 0.001f, -1, "SSG 08 | Death Strike",     Rarity::Classified, WepCat::Sniper },
+        { 11,  490, 0, 0.001f, -1, "SCAR-20 | Cyrex",           Rarity::Classified, WepCat::Sniper },
+        // --- SMGs ---
+        { 24,  490, 0, 0.001f, -1, "MP9 | Hypnotic",            Rarity::Classified, WepCat::SMG },
+        { 33,  490, 0, 0.001f, -1, "MP7 | Bloodsport",          Rarity::Covert,     WepCat::SMG },
+        { 34,  490, 0, 0.001f, -1, "MAC-10 | Neon Rider",       Rarity::Covert,     WepCat::SMG },
+        { 19,  490, 0, 0.001f, -1, "P90 | Asiimov",             Rarity::Covert,     WepCat::SMG },
+        { 26,  490, 0, 0.001f, -1, "UMP-45 | Fade",             Rarity::Classified, WepCat::SMG },
+        { 42,  490, 0, 0.001f, -1, "MP5-SD | Phosphor",         Rarity::Classified, WepCat::SMG },
+        // --- Knives ---
+        { 500,  38, 0, 0.001f, -1, "Karambit | Fade",           Rarity::Knife,      WepCat::Knife },
+        { 500, 410, 0, 0.001f, -1, "Karambit | Crimson Web",    Rarity::Knife,      WepCat::Knife },
+        { 505,  38, 0, 0.001f, -1, "Butterfly | Fade",          Rarity::Knife,      WepCat::Knife },
+        { 505, 268, 0, 0.001f, -1, "Butterfly | Marble Fade",   Rarity::Knife,      WepCat::Knife },
+        { 507,  38, 0, 0.001f, -1, "Flip Knife | Fade",         Rarity::Knife,      WepCat::Knife },
+        { 508,  38, 0, 0.001f, -1, "Gut Knife | Doppler",       Rarity::Knife,      WepCat::Knife },
+        { 509,  38, 0, 0.001f, -1, "Huntsman | Fade",           Rarity::Knife,      WepCat::Knife },
+        { 512,  38, 0, 0.001f, -1, "Falchion | Crimson Web",    Rarity::Knife,      WepCat::Knife },
+        { 514,  38, 0, 0.001f, -1, "Bowie | Doppler",           Rarity::Knife,      WepCat::Knife },
+        { 515,  38, 0, 0.001f, -1, "Butterfly | Crimson Web",   Rarity::Knife,      WepCat::Knife },
+        { 516,  38, 0, 0.001f, -1, "Shadow Daggers | Fade",     Rarity::Knife,      WepCat::Knife },
     };
-    s.gloves = { 5027, 10006, 0, 0.001f, "Sport Gloves | Pandora's Box" };
+    s.gloves = { 5027, 10006, 0, 0.001f, "Sport Gloves | Pandora's Box", true };
+    s.apply_on_buy = true;
     return s;
+}
+
+// Rarity color lookup (memesense-style stripe)
+static ImU32 rarity_color(Rarity r) {
+    switch (r) {
+        case Rarity::Consumer:   return IM_COL32(176, 195, 217, 255);
+        case Rarity::Industrial: return IM_COL32( 94, 152, 217, 255);
+        case Rarity::MilSpec:    return IM_COL32( 75, 105, 255, 255);
+        case Rarity::Restricted: return IM_COL32(136,  71, 255, 255);
+        case Rarity::Classified: return IM_COL32(211,  44, 230, 255);
+        case Rarity::Covert:     return IM_COL32(235,  75,  75, 255);
+        case Rarity::Contraband: return IM_COL32(228, 174,  57, 255);
+        case Rarity::Knife:      return IM_COL32(228, 174,  57, 255);
+        default:                 return IM_COL32(200, 200, 200, 255);
+    }
+}
+
+// Float bar: 0=green → 0.4=orange → 1=red
+static void draw_wear_bar(ImDrawList* dl, ImVec2 tl, float width, float wear) {
+    float h = 4.f;
+    // Background
+    dl->AddRectFilled(tl, { tl.x + width, tl.y + h }, IM_COL32(30,30,40,200), 2.f);
+    // Filled part
+    float fw = width * std::min(wear, 1.f);
+    uint8_t r = (uint8_t)(std::min(1.f, wear * 2.5f) * 220.f + 35.f);
+    uint8_t g = (uint8_t)((1.f - std::min(1.f, wear * 2.f)) * 190.f + 40.f);
+    dl->AddRectFilled(tl, { tl.x + fw, tl.y + h }, IM_COL32(r, g, 50, 255), 2.f);
 }
 
 // ============================================================ DRAW MENU ===
