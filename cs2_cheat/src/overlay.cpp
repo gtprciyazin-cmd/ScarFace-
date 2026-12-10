@@ -11,6 +11,7 @@
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "ole32.lib")
 
 // Obfuscated window/class names — not plain strings in .rdata
 static constexpr auto kClassNameXS = XS("wnd_host_drv_v2");  // masked class name

@@ -36,6 +36,7 @@ struct SkinEntry {
     std::string name;              // display label (e.g. "AK-47 | Redline")
     Rarity      rarity     = Rarity::Covert;
     WepCat      category   = WepCat::Rifle;
+    std::string icon_url;          // Steam CDN URL for preview image (optional)
 };
 
 struct GloveEntry {

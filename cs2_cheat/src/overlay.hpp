@@ -29,10 +29,12 @@ public:
     void begin_frame();
     void end_frame();
 
-    [[nodiscard]] float  width()  const { return static_cast<float>(width_);  }
-    [[nodiscard]] float  height() const { return static_cast<float>(height_); }
-    [[nodiscard]] bool   valid()  const { return hwnd_ && device_; }
-    [[nodiscard]] HWND   hwnd()   const { return hwnd_; }
+    [[nodiscard]] float              width()   const { return static_cast<float>(width_);  }
+    [[nodiscard]] float              height()  const { return static_cast<float>(height_); }
+    [[nodiscard]] bool               valid()   const { return hwnd_ && device_; }
+    [[nodiscard]] HWND               hwnd()    const { return hwnd_; }
+    [[nodiscard]] ID3D11Device*      device()  const { return device_; }
+    [[nodiscard]] ID3D11DeviceContext* ctx()   const { return ctx_; }
 
 private:
     bool create_device();

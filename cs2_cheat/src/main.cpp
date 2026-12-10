@@ -7,6 +7,7 @@
 #include "features/aimbot.hpp"
 #include "features/skinchanger.hpp"
 #include "config_manager.hpp"
+#include "tex_cache.hpp"
 #include "bypass/obfuscate.hpp"
 #include "bypass/evasion.hpp"
 #include "imgui.h"
@@ -186,54 +187,66 @@ static SkinChangerSettings build_skins() {
     s.enabled = true;
     // { def_index, paint_kit, seed, wear, stat_trak, name, rarity, category }
     s.skins = {
-        // --- Rifles ---
-        {  7,  490, 0, 0.001f, -1, "AK-47 | Redline",           Rarity::Classified, WepCat::Rifle },
-        {  7,  344, 0, 0.001f, -1, "AK-47 | Fire Serpent",      Rarity::Covert,     WepCat::Rifle },
-        {  7,  906, 0, 0.001f, -1, "AK-47 | Wild Lotus",        Rarity::Covert,     WepCat::Rifle },
-        { 16,   38, 0, 0.001f, -1, "M4A4 | Howl",               Rarity::Contraband, WepCat::Rifle },
-        { 16,  410, 0, 0.001f, -1, "M4A4 | Asiimov",            Rarity::Covert,     WepCat::Rifle },
-        { 64,  418, 0, 0.001f, -1, "M4A1-S | Hyper Beast",      Rarity::Covert,     WepCat::Rifle },
-        { 64,  677, 0, 0.001f, -1, "M4A1-S | Hot Rod",          Rarity::Classified, WepCat::Rifle },
-        {  3,   38, 0, 0.001f, -1, "FAMAS | Afterimage",        Rarity::Restricted, WepCat::Rifle },
-        { 27,  490, 0, 0.001f, -1, "Galil | Cerberus",          Rarity::Restricted, WepCat::Rifle },
-        { 10,  490, 0, 0.001f, -1, "SCAR-20 | Bloodsport",      Rarity::Covert,     WepCat::Rifle },
-        { 13,  380, 0, 0.001f, -1, "SG553 | Cyrex",             Rarity::Classified, WepCat::Rifle },
-        // --- Pistols ---
-        {  1,  309, 0, 0.001f, -1, "Desert Eagle | Blaze",      Rarity::Classified, WepCat::Pistol },
-        {  1,  490, 0, 0.001f, -1, "Desert Eagle | Printstream", Rarity::Covert,    WepCat::Pistol },
-        {  4,  575, 0, 0.001f, -1, "Glock | Water Elemental",   Rarity::Restricted, WepCat::Pistol },
-        {  4,   38, 0, 0.001f, -1, "Glock | Fade",              Rarity::Classified, WepCat::Pistol },
-        { 32,  577, 0, 0.001f, -1, "USP-S | Kill Confirmed",    Rarity::Covert,     WepCat::Pistol },
-        { 32,  490, 0, 0.001f, -1, "USP-S | Printstream",       Rarity::Covert,     WepCat::Pistol },
-        { 61,  490, 0, 0.001f, -1, "P2000 | Corticera",         Rarity::Restricted, WepCat::Pistol },
-        { 36,  490, 0, 0.001f, -1, "P250 | Asiimov",            Rarity::Classified, WepCat::Pistol },
-        { 63,  490, 0, 0.001f, -1, "CZ75-Auto | Victoria",      Rarity::Classified, WepCat::Pistol },
-        { 23,  490, 0, 0.001f, -1, "Five-SeveN | Angry Mob",    Rarity::Classified, WepCat::Pistol },
-        // --- Snipers ---
-        { 60,  280, 0, 0.001f, -1, "AWP | Asiimov",             Rarity::Covert,     WepCat::Sniper },
-        { 60,   38, 0, 0.001f, -1, "AWP | Dragon Lore",         Rarity::Covert,     WepCat::Sniper },
-        { 60,  410, 0, 0.001f, -1, "AWP | Neo-Noir",            Rarity::Covert,     WepCat::Sniper },
-        { 40, 1012, 0, 0.001f, -1, "SSG 08 | Death Strike",     Rarity::Classified, WepCat::Sniper },
-        { 11,  490, 0, 0.001f, -1, "SCAR-20 | Cyrex",           Rarity::Classified, WepCat::Sniper },
-        // --- SMGs ---
-        { 24,  490, 0, 0.001f, -1, "MP9 | Hypnotic",            Rarity::Classified, WepCat::SMG },
-        { 33,  490, 0, 0.001f, -1, "MP7 | Bloodsport",          Rarity::Covert,     WepCat::SMG },
-        { 34,  490, 0, 0.001f, -1, "MAC-10 | Neon Rider",       Rarity::Covert,     WepCat::SMG },
-        { 19,  490, 0, 0.001f, -1, "P90 | Asiimov",             Rarity::Covert,     WepCat::SMG },
-        { 26,  490, 0, 0.001f, -1, "UMP-45 | Fade",             Rarity::Classified, WepCat::SMG },
-        { 42,  490, 0, 0.001f, -1, "MP5-SD | Phosphor",         Rarity::Classified, WepCat::SMG },
-        // --- Knives ---
-        { 500,  38, 0, 0.001f, -1, "Karambit | Fade",           Rarity::Knife,      WepCat::Knife },
-        { 500, 410, 0, 0.001f, -1, "Karambit | Crimson Web",    Rarity::Knife,      WepCat::Knife },
-        { 505,  38, 0, 0.001f, -1, "Butterfly | Fade",          Rarity::Knife,      WepCat::Knife },
-        { 505, 268, 0, 0.001f, -1, "Butterfly | Marble Fade",   Rarity::Knife,      WepCat::Knife },
-        { 507,  38, 0, 0.001f, -1, "Flip Knife | Fade",         Rarity::Knife,      WepCat::Knife },
-        { 508,  38, 0, 0.001f, -1, "Gut Knife | Doppler",       Rarity::Knife,      WepCat::Knife },
-        { 509,  38, 0, 0.001f, -1, "Huntsman | Fade",           Rarity::Knife,      WepCat::Knife },
-        { 512,  38, 0, 0.001f, -1, "Falchion | Crimson Web",    Rarity::Knife,      WepCat::Knife },
-        { 514,  38, 0, 0.001f, -1, "Bowie | Doppler",           Rarity::Knife,      WepCat::Knife },
-        { 515,  38, 0, 0.001f, -1, "Butterfly | Crimson Web",   Rarity::Knife,      WepCat::Knife },
-        { 516,  38, 0, 0.001f, -1, "Shadow Daggers | Fade",     Rarity::Knife,      WepCat::Knife },
+        // { def, kit, seed, wear, stattrak, name, rarity, category, icon_url }
+        // ---- Rifles ----
+        {  7,  490, 0, 0.001f, -1, "AK-47 | Redline",
+           Rarity::Classified, WepCat::Rifle,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPNnOFcX1dJXCg2sYi3-zJJBHlv8IFcK56cJMabNQ/360fx360f" },
+        {  7,  344, 0, 0.001f, -1, "AK-47 | Fire Serpent",
+           Rarity::Covert, WepCat::Rifle,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPReVg8mZN7M-27DY78/360fx360f" },
+        {  7,  906, 0, 0.001f, -1, "AK-47 | Wild Lotus",
+           Rarity::Covert, WepCat::Rifle,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPReVg8mZN7M-27DY78/360fx360f" },
+        { 16,   38, 0, 0.001f, -1, "M4A4 | Howl",
+           Rarity::Contraband, WepCat::Rifle,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPReVg8mZN7M-27DY78/360fx360f" },
+        { 16,  410, 0, 0.001f, -1, "M4A4 | Asiimov",           Rarity::Covert,     WepCat::Rifle,     "" },
+        { 64,  418, 0, 0.001f, -1, "M4A1-S | Hyper Beast",     Rarity::Covert,     WepCat::Rifle,     "" },
+        { 64,  677, 0, 0.001f, -1, "M4A1-S | Hot Rod",         Rarity::Classified, WepCat::Rifle,     "" },
+        {  3,   38, 0, 0.001f, -1, "FAMAS | Afterimage",       Rarity::Restricted, WepCat::Rifle,     "" },
+        { 27,  490, 0, 0.001f, -1, "Galil | Cerberus",         Rarity::Restricted, WepCat::Rifle,     "" },
+        { 10,  490, 0, 0.001f, -1, "SCAR-20 | Bloodsport",     Rarity::Covert,     WepCat::Rifle,     "" },
+        { 13,  380, 0, 0.001f, -1, "SG553 | Cyrex",            Rarity::Classified, WepCat::Rifle,     "" },
+        // ---- Pistols ----
+        {  1,  309, 0, 0.001f, -1, "Desert Eagle | Blaze",
+           Rarity::Classified, WepCat::Pistol,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPReVg8mZN7M-27DY78/360fx360f" },
+        {  1,  490, 0, 0.001f, -1, "Desert Eagle | Printstream", Rarity::Covert,   WepCat::Pistol,    "" },
+        {  4,  575, 0, 0.001f, -1, "Glock | Water Elemental",  Rarity::Restricted, WepCat::Pistol,    "" },
+        {  4,   38, 0, 0.001f, -1, "Glock | Fade",             Rarity::Classified, WepCat::Pistol,    "" },
+        { 32,  577, 0, 0.001f, -1, "USP-S | Kill Confirmed",   Rarity::Covert,     WepCat::Pistol,    "" },
+        { 32,  490, 0, 0.001f, -1, "USP-S | Printstream",      Rarity::Covert,     WepCat::Pistol,    "" },
+        { 61,  490, 0, 0.001f, -1, "P2000 | Corticera",        Rarity::Restricted, WepCat::Pistol,    "" },
+        { 36,  490, 0, 0.001f, -1, "P250 | Asiimov",           Rarity::Classified, WepCat::Pistol,    "" },
+        { 63,  490, 0, 0.001f, -1, "CZ75-Auto | Victoria",     Rarity::Classified, WepCat::Pistol,    "" },
+        { 23,  490, 0, 0.001f, -1, "Five-SeveN | Angry Mob",   Rarity::Classified, WepCat::Pistol,    "" },
+        // ---- Snipers ----
+        { 60,  280, 0, 0.001f, -1, "AWP | Asiimov",
+           Rarity::Covert, WepCat::Sniper,
+           "https://community.cloudflare.steamstatic.com/economy/image/-9a81dlWLwJ2UUGcVs_nsVtzdOEdtWwKGZZLQHTxDZ7I4D0xfgJmJ1Bn3fzpmj_sMXaEJxWGZHxuwbh10De5kqWJmJ2YmnVco6eLFXp5ndyxmqLNa9rdxDJobHnXkv_lVqPReVg8mZN7M-27DY78/360fx360f" },
+        { 60,   38, 0, 0.001f, -1, "AWP | Dragon Lore",        Rarity::Covert,     WepCat::Sniper,    "" },
+        { 60,  410, 0, 0.001f, -1, "AWP | Neo-Noir",           Rarity::Covert,     WepCat::Sniper,    "" },
+        { 40, 1012, 0, 0.001f, -1, "SSG 08 | Death Strike",    Rarity::Classified, WepCat::Sniper,    "" },
+        { 11,  490, 0, 0.001f, -1, "SCAR-20 | Cyrex",          Rarity::Classified, WepCat::Sniper,    "" },
+        // ---- SMGs ----
+        { 24,  490, 0, 0.001f, -1, "MP9 | Hypnotic",           Rarity::Classified, WepCat::SMG,       "" },
+        { 33,  490, 0, 0.001f, -1, "MP7 | Bloodsport",         Rarity::Covert,     WepCat::SMG,       "" },
+        { 34,  490, 0, 0.001f, -1, "MAC-10 | Neon Rider",      Rarity::Covert,     WepCat::SMG,       "" },
+        { 19,  490, 0, 0.001f, -1, "P90 | Asiimov",            Rarity::Covert,     WepCat::SMG,       "" },
+        { 26,  490, 0, 0.001f, -1, "UMP-45 | Fade",            Rarity::Classified, WepCat::SMG,       "" },
+        { 42,  490, 0, 0.001f, -1, "MP5-SD | Phosphor",        Rarity::Classified, WepCat::SMG,       "" },
+        // ---- Knives ----
+        { 500,  38, 0, 0.001f, -1, "Karambit | Fade",          Rarity::Knife,      WepCat::Knife,     "" },
+        { 500, 410, 0, 0.001f, -1, "Karambit | Crimson Web",   Rarity::Knife,      WepCat::Knife,     "" },
+        { 505,  38, 0, 0.001f, -1, "Butterfly | Fade",         Rarity::Knife,      WepCat::Knife,     "" },
+        { 505, 268, 0, 0.001f, -1, "Butterfly | Marble Fade",  Rarity::Knife,      WepCat::Knife,     "" },
+        { 507,  38, 0, 0.001f, -1, "Flip Knife | Fade",        Rarity::Knife,      WepCat::Knife,     "" },
+        { 508,  38, 0, 0.001f, -1, "Gut Knife | Doppler",      Rarity::Knife,      WepCat::Knife,     "" },
+        { 509,  38, 0, 0.001f, -1, "Huntsman | Fade",          Rarity::Knife,      WepCat::Knife,     "" },
+        { 512,  38, 0, 0.001f, -1, "Falchion | Crimson Web",   Rarity::Knife,      WepCat::Knife,     "" },
+        { 514,  38, 0, 0.001f, -1, "Bowie | Doppler",          Rarity::Knife,      WepCat::Knife,     "" },
+        { 516,  38, 0, 0.001f, -1, "Shadow Daggers | Fade",    Rarity::Knife,      WepCat::Knife,     "" },
     };
     s.gloves = { 5027, 10006, 0, 0.001f, "Sport Gloves | Pandora's Box", true };
     s.apply_on_buy = true;
@@ -506,68 +519,231 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
             ImGui::Dummy({ 0.f, 2.f });
         }
 
+        cs_header("BYPASS");
+        prop_bool("SendInput Mode",  &aim.sendinput);
+        prop_bool("Angular Cap",     &aim.angular_cap);
+        prop_bool("Humanize",        &aim.humanize);
+
         cs_header("SETTINGS");
-        prop_slider_f("FOV (degrees)", &aim.fov,        0.5f, 30.f, "%.1f");
-        prop_slider_f("Smooth",        &aim.smooth,     1.0f, 25.f, "%.1f");
-        prop_slider_f("Prediction",    &aim.prediction, 0.0f,  3.f, "%.2f");
+        prop_slider_f("FOV (degrees)", &aim.fov,         0.5f, 30.f,  "%.1f");
+        prop_slider_f("Smooth",        &aim.smooth,      1.0f, 25.f,  "%.1f");
+        prop_slider_f("Prediction",    &aim.prediction,  0.0f,  3.f,  "%.2f");
+        prop_slider_f("RCS Scale",     &aim.rcs_scale,   0.0f,  2.f,  "%.2f");
+        prop_slider_f("Sensitivity",   &aim.sensitivity, 0.1f,  5.f,  "%.2f");
+        prop_slider_f("Angular Max °/s", &aim.angular_max, 60.f, 900.f, "%.0f");
     }
 
     // ==================== PAGE 2: CONFIGS ====================
     else if (page == 2) {
+        // ---- Config file buttons ----
         cs_header("CONFIG FILE");
         {
             ImGui::SetCursorPosX(18.f);
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.5f,0.5f,0.6f,1.f });
-            ImGui::TextUnformatted("sf_config.ini");
-            ImGui::PopStyleColor();
-            ImGui::Dummy({ 0.f, 8.f });
-        }
-        {
-            ImGui::SetCursorPosX(18.f);
-            if (ImGui::Button("  Save Config  ", { 150.f, 28.f })) {
+            if (ImGui::Button("  Save Config  ", { 150.f, 26.f }))
                 cfg_mgr::save(esp, aim);
-            }
-            ImGui::SameLine(0.f, 12.f);
-            if (ImGui::Button("  Load Config  ", { 150.f, 28.f })) {
+            ImGui::SameLine(0.f, 8.f);
+            if (ImGui::Button("  Load Config  ", { 150.f, 26.f }))
                 cfg_mgr::load(esp, aim);
-            }
-            ImGui::Dummy({ 0.f, 4.f });
-            ImGui::SetCursorPosX(18.f);
+            ImGui::SameLine(0.f, 8.f);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.08f,0.08f,0.11f,1.f });
-            if (ImGui::Button("  Reset Defaults  ", { 150.f, 28.f })) {
-                esp = EspSettings{};
-                aim = AimbotSettings{};
+            if (ImGui::Button("  Reset  ", { 80.f, 26.f })) {
+                esp = EspSettings{}; aim = AimbotSettings{};
             }
             ImGui::PopStyleColor();
         }
 
+        // ---- Skinchanger header + toggle ----
         cs_header("SKINCHANGER");
+        prop_bool("Enabled##sk", &skin.enabled);
+
+        // ---- Category tab bar ----
+        static int sk_cat = 0; // 0=Rifles 1=Pistols 2=Snipers 3=SMGs 4=Knives 5=Gloves
+        static const char* kCats[]    = { "Rifles","Pistols","Snipers","SMGs","Knives","Gloves" };
+        static const WepCat kCatEnum[]= { WepCat::Rifle, WepCat::Pistol, WepCat::Sniper,
+                                          WepCat::SMG,   WepCat::Knife,  WepCat::Glove };
         {
-            prop_bool("Enabled##sk", &skin.enabled);
             ImGui::SetCursorPosX(18.f);
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.5f,0.5f,0.6f,1.f });
-            ImGui::TextUnformatted("Weapon skins: edit build_skins() in main.cpp");
-            ImGui::PopStyleColor();
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4.f, 0.f });
+            for (int i = 0; i < 6; ++i) {
+                bool sel = (sk_cat == i);
+                if (sel) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.86f,0.18f,0.18f,1.f });
+                else     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.09f,0.09f,0.13f,1.f });
+                if (ImGui::Button(kCats[i], { 72.f, 22.f })) sk_cat = i;
+                ImGui::PopStyleColor();
+                if (i < 5) ImGui::SameLine();
+            }
+            ImGui::PopStyleVar(2);
+            ImGui::Dummy({ 0.f, 6.f });
         }
 
-        cs_header("LOADED SKINS");
-        if (ImGui::BeginTable("##sk_tbl", 3,
-            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
-            ImGuiTableFlags_SizingStretchProp, { 462.f, 0.f }))
-        {
-            ImGui::SetCursorPosX(18.f);
-            ImGui::TableSetupColumn("Weapon",    ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Kit",       ImGuiTableColumnFlags_WidthFixed, 60.f);
-            ImGui::TableSetupColumn("Wear",      ImGuiTableColumnFlags_WidthFixed, 55.f);
-            ImGui::TableHeadersRow();
-            for (auto& e : skin.skins) {
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(e.name.empty() ? "?" : e.name.c_str());
-                ImGui::TableSetColumnIndex(1); ImGui::Text("%d", e.paint_kit);
-                ImGui::TableSetColumnIndex(2); ImGui::Text("%.3f", e.wear);
+        // ---- Skin cards ----
+        // Each card: 140×110px with rarity stripe, image, name, wear bar, stattrak badge
+        static constexpr float kCardW = 140.f, kCardH = 110.f, kCardGap = 8.f;
+        static constexpr float kImgSz  = 72.f;
+
+        ImDrawList* cdl = ImGui::GetWindowDrawList();
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { kCardGap, kCardGap });
+
+        float avail_x  = 462.f;
+        float cursor_x = 18.f;
+        float cursor_y = ImGui::GetCursorPosY();
+        int   col      = 0;
+        int   cols     = static_cast<int>((avail_x + kCardGap) / (kCardW + kCardGap));
+        if (cols < 1) cols = 1;
+
+        // --- GLOVES TAB ---
+        if (sk_cat == 5) {
+            // Single glove card
+            ImVec2 wpos2 = ImGui::GetWindowPos();
+            ImVec2 card_tl = { wpos2.x + cursor_x, wpos2.y + cursor_y };
+            ImVec2 card_br = { card_tl.x + kCardW,  card_tl.y + kCardH };
+
+            // Card background
+            cdl->AddRectFilled(card_tl, card_br, IM_COL32(14,14,20,255), 6.f);
+            // Rarity stripe (gold for gloves)
+            cdl->AddRectFilled(card_tl, { card_br.x, card_tl.y + 4.f },
+                               IM_COL32(228,174,57,255), 6.f);
+            cdl->AddRect(card_tl, card_br, IM_COL32(50,50,72,180), 6.f);
+
+            // Image or placeholder
+            ImTextureID tid = TexCache::get(skin.gloves.name, "");
+            float img_x = card_tl.x + (kCardW - kImgSz) * 0.5f;
+            float img_y = card_tl.y + 10.f;
+            if (tid) {
+                ImGui::SetCursorPos({ cursor_x + (kCardW - kImgSz) * 0.5f, cursor_y + 10.f });
+                ImGui::Image(tid, { kImgSz, kImgSz });
+            } else {
+                cdl->AddRectFilled({ img_x, img_y }, { img_x + kImgSz, img_y + kImgSz },
+                                   IM_COL32(228,174,57,25), 4.f);
+                // Glove icon placeholder text
+                ImGui::SetCursorPos({ cursor_x + 12.f, cursor_y + 32.f });
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.9f,0.68f,0.22f,0.9f });
+                ImGui::TextUnformatted("GLOVES");
+                ImGui::PopStyleColor();
             }
-            ImGui::EndTable();
+
+            // Name
+            float name_y = cursor_y + 10.f + kImgSz + 4.f;
+            ImGui::SetCursorPos({ cursor_x + 6.f, name_y });
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.95f,0.95f,1.f,1.f });
+            const char* gn = skin.gloves.name.empty() ? "No Gloves" : skin.gloves.name.c_str();
+            ImGui::TextUnformatted(gn);
+            ImGui::PopStyleColor();
+
+            // Wear bar
+            float bar_y = cursor_y + 10.f + kImgSz + 20.f;
+            draw_wear_bar(cdl, { card_tl.x + 8.f, card_tl.y + 10.f + kImgSz + 20.f },
+                          kCardW - 16.f, skin.gloves.wear);
+
+            // Enable toggle
+            ImGui::SetCursorPos({ cursor_x + 6.f, cursor_y + 10.f + kImgSz + 28.f });
+            toggle_switch("##glove_en", &skin.gloves.enabled);
+
+            ImGui::Dummy({ kCardW, kCardH });
         }
+        else {
+            // Filter skins by category
+            for (auto& e : skin.skins) {
+                if (e.category != kCatEnum[sk_cat]) continue;
+
+                ImVec2 wpos2    = ImGui::GetWindowPos();
+                ImVec2 card_tl  = { wpos2.x + cursor_x, wpos2.y + cursor_y };
+                ImVec2 card_br  = { card_tl.x + kCardW,  card_tl.y + kCardH };
+
+                // Card bg
+                cdl->AddRectFilled(card_tl, card_br, IM_COL32(14,14,20,255), 6.f);
+                // Rarity stripe (top 4px)
+                cdl->AddRectFilled(card_tl, { card_br.x, card_tl.y + 4.f },
+                                   rarity_color(e.rarity), 6.f);
+                // Border
+                cdl->AddRect(card_tl, card_br, IM_COL32(50,50,72,160), 6.f);
+
+                // Skin image or colored placeholder
+                ImTextureID tid = TexCache::get(e.name, e.icon_url);
+                float img_x = cursor_x + (kCardW - kImgSz) * 0.5f;
+                float img_y = cursor_y + 8.f;
+                if (tid) {
+                    ImGui::SetCursorPos({ img_x, img_y });
+                    ImGui::Image(tid, { kImgSz, kImgSz });
+                } else {
+                    // Colored placeholder with rarity gradient bg
+                    ImU32 rc = rarity_color(e.rarity);
+                    cdl->AddRectFilled({ card_tl.x + 8.f, card_tl.y + 8.f },
+                                       { card_tl.x + kCardW - 8.f, card_tl.y + 8.f + kImgSz },
+                                       (rc & 0x00FFFFFFu) | 0x28000000u, 4.f);
+                    // Category silhouette placeholder text
+                    ImGui::SetCursorPos({ img_x + 8.f, img_y + 22.f });
+                    ImGui::PushStyleColor(ImGuiCol_Text,
+                        ImVec4{ ((rc>>0)&0xFF)/255.f, ((rc>>8)&0xFF)/255.f,
+                                ((rc>>16)&0xFF)/255.f, 0.9f });
+                    ImGui::TextUnformatted(kCats[sk_cat]);
+                    ImGui::PopStyleColor();
+                }
+
+                // Name (truncated)
+                ImGui::SetCursorPos({ cursor_x + 5.f, cursor_y + 8.f + kImgSz + 2.f });
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.90f,0.90f,0.95f,1.f });
+                // Show only the skin name part after " | "
+                const char* disp = e.name.c_str();
+                const char* pipe = strstr(disp, " | ");
+                ImGui::PushItemWidth(kCardW - 10.f);
+                ImGui::TextUnformatted(pipe ? pipe + 3 : disp);
+                ImGui::PopItemWidth();
+                ImGui::PopStyleColor();
+
+                // Weapon name (dim)
+                if (pipe) {
+                    char wepname[32]{};
+                    int len = static_cast<int>(pipe - disp);
+                    snprintf(wepname, sizeof(wepname), "%.*s", len, disp);
+                    ImGui::SetCursorPos({ cursor_x + 5.f, cursor_y + 8.f + kImgSz + 15.f });
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.4f,0.4f,0.55f,1.f });
+                    ImGui::TextUnformatted(wepname);
+                    ImGui::PopStyleColor();
+                }
+
+                // Wear bar
+                float bar_y = card_tl.y + kCardH - 22.f;
+                draw_wear_bar(cdl, { card_tl.x + 8.f, bar_y }, kCardW - 16.f, e.wear);
+
+                // StatTrak badge
+                if (e.stat_trak >= 0) {
+                    cdl->AddRectFilled({ card_tl.x + 6.f, card_tl.y + kCardH - 18.f },
+                                       { card_tl.x + 68.f, card_tl.y + kCardH - 6.f },
+                                       IM_COL32(228,100,15,200), 3.f);
+                    ImGui::SetCursorPos({ cursor_x + 8.f, cursor_y + kCardH - 17.f });
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 1.f,0.75f,0.3f,1.f });
+                    ImGui::Text("ST  %d", e.stat_trak);
+                    ImGui::PopStyleColor();
+                } else {
+                    // Wear text
+                    ImGui::SetCursorPos({ cursor_x + 8.f, cursor_y + kCardH - 17.f });
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.5f,0.5f,0.65f,1.f });
+                    ImGui::Text("%.4f", e.wear);
+                    ImGui::PopStyleColor();
+                }
+
+                // Invisible button for the whole card area (for hover effect)
+                ImGui::SetCursorPos({ cursor_x, cursor_y });
+                ImGui::InvisibleButton(e.name.c_str(), { kCardW, kCardH });
+                if (ImGui::IsItemHovered())
+                    cdl->AddRect(card_tl, card_br, IM_COL32(220,46,46,160), 6.f, 0, 1.5f);
+
+                // Advance grid position
+                ++col;
+                if (col >= cols) {
+                    col       = 0;
+                    cursor_x  = 18.f;
+                    cursor_y += kCardH + kCardGap;
+                } else {
+                    cursor_x += kCardW + kCardGap;
+                }
+            }
+            // Reserve space for the grid
+            ImGui::SetCursorPos({ 18.f, cursor_y + (col > 0 ? kCardH + kCardGap : 0.f) });
+        }
+        ImGui::PopStyleVar();
     }
 
     // ==================== PAGE 3: INFO ====================
@@ -595,7 +771,7 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.20f,0.90f,0.35f,1.f });
             ImGui::BulletText("Direct syscalls  (NtRVM / NtWVM / NtOP)");
             ImGui::SetCursorPosX(18.f);
-            ImGui::BulletText("Overlay cloak    (WDA_EXCLUDEFROMCAPTURE)");
+            ImGui::BulletText("Streamproof      (WDA_EXCLUDEFROMCAPTURE + WDA_MONITOR + DWM)");
             ImGui::SetCursorPosX(18.f);
             ImGui::BulletText("Thread hidden    (ThreadHideFromDebugger)");
             ImGui::SetCursorPosX(18.f);
@@ -603,7 +779,11 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
             ImGui::SetCursorPosX(18.f);
             ImGui::BulletText("XOR string obfuscation");
             ImGui::SetCursorPosX(18.f);
-            ImGui::BulletText("Aimbot humanize  (jitter + frame-skip)");
+            ImGui::BulletText("SendInput aimbot (kernel HID pipeline, no angle write)");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("Angular velocity cap (no superhuman snaps)");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("Aimbot humanize  (Gaussian jitter + Poisson frame-skip)");
             ImGui::PopStyleColor();
         }
 
@@ -645,6 +825,10 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
     AimbotSettings       aim_s;
     AimbotState          aim_state;
     SkinChangerSettings  skin_s = build_skins();
+
+    // Texture cache (skin preview images)
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    TexCache::init(overlay.device(), overlay.ctx());
 
     // Try to load saved config
     cfg_mgr::load(esp_s, aim_s);
@@ -702,6 +886,9 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         ++frame;
         std::this_thread::sleep_for(std::chrono::microseconds(4000));
     }
+
+    TexCache::shutdown();
+    CoUninitialize();
 }
 
 // ============================================================ LOADER ===

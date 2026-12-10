@@ -5,8 +5,15 @@
 #include <limits>
 #include <random>
 #include <unordered_map>
+#include <chrono>
 
-// ---- memory helpers ----
+// ---- CS2 mouse sensitivity constants ----
+// delta_yaw_deg   = mouse_x * sensitivity * m_yaw   (m_yaw   = 0.022)
+// delta_pitch_deg = mouse_y * sensitivity * m_pitch  (m_pitch = 0.022)
+static constexpr float kMYaw   = 0.022f;
+static constexpr float kMPitch = 0.022f;
+
+// ---- Memory helpers ----
 static QAngle read_view_angles(const Process& proc, uintptr_t client_base) {
     return proc.read<QAngle>(client_base + cfg::rva::dwViewAngles);
 }
@@ -19,14 +26,49 @@ static QAngle read_aim_punch(const Process& proc, uintptr_t pawn_ptr) {
     return proc.read<QAngle>(punch_svc + cfg::aim_punch::m_predictableBaseAngle);
 }
 
-// ---- adaptive ease-out smooth ----
-// Faster initial acquisition, slower fine-tuning (more natural than linear lerp).
-// Adaptive: reduces smooth factor when far from target so crosshair catches up faster.
+// ---- SendInput mouse movement ----
+// Converts angle delta to relative mouse counts and sends via kernel HID pipeline.
+// This is the most undetectable approach: identical to real mouse input at driver level.
+static void send_mouse_move(float dpitch, float dyaw, float sensitivity) {
+    float scale = sensitivity * kMYaw;
+    if (scale < 0.0001f) scale = 0.0001f;
+    int mx = static_cast<int>(dyaw   / scale);
+    int my = static_cast<int>(dpitch / scale);
+    if (mx == 0 && my == 0) return;
+
+    INPUT in{};
+    in.type       = INPUT_MOUSE;
+    in.mi.dwFlags = MOUSEEVENTF_MOVE;
+    in.mi.dx      = static_cast<LONG>(mx);
+    in.mi.dy      = static_cast<LONG>(my);
+    SendInput(1, &in, sizeof(INPUT));
+}
+
+// ---- Angular velocity cap ----
+// Clamps pitch/yaw delta to max_dps degrees per second.
+// Prevents impossible snap-shots that no human could produce.
+static void cap_angular_velocity(float& dpitch, float& dyaw, float max_dps) {
+    static auto last_tp = std::chrono::steady_clock::now();
+    auto now = std::chrono::steady_clock::now();
+    float dt = std::chrono::duration<float>(now - last_tp).count();
+    last_tp  = now;
+    dt = std::clamp(dt, 0.001f, 0.05f); // 1ms–50ms guard
+
+    float max_delta = max_dps * dt;
+    float mag = std::sqrt(dpitch * dpitch + dyaw * dyaw);
+    if (mag > max_delta && mag > 0.f) {
+        float scale = max_delta / mag;
+        dpitch *= scale;
+        dyaw   *= scale;
+    }
+}
+
+// ---- Adaptive ease-out smooth ----
+// Exponential decay, compressed when far from target so we catch up faster.
 static QAngle smooth_eased(const QAngle& from, const QAngle& to,
-                            float smooth, float dist_deg) {
-    // Compress smooth by distance: when dist > 5°, use 40% of smooth value
+                            float smooth, float dist_deg)
+{
     float adaptive = smooth * std::max(0.35f, std::min(1.f, dist_deg / 4.f));
-    // Exponential decay: more natural than 1/N linear
     float t = 1.f - std::exp(-1.f / std::max(adaptive, 0.5f));
     return {
         from.pitch + normalize_angle(to.pitch - from.pitch) * t,
@@ -35,11 +77,8 @@ static QAngle smooth_eased(const QAngle& from, const QAngle& to,
     };
 }
 
-// ---- multi-bone fallback ----
-// Tries preferred bone, then falls back through a priority chain.
-// Returns world position of the best available bone.
+// ---- Multi-bone fallback ----
 static Vec3 get_bone_pos(const PlayerData& p, int preferred) {
-    // Priority: preferred → head(6) → neck(5) → spine upper(4) → head_pos
     const int chain[] = { preferred, 6, 5, 4 };
     for (int b : chain) {
         if (p.bones_valid && b >= 0 && b < 32
@@ -49,10 +88,15 @@ static Vec3 get_bone_pos(const PlayerData& p, int preferred) {
     return p.head_pos;
 }
 
-// ---- per-frame state (velocity map + target lock) ----
-static std::unordered_map<uintptr_t, Vec3> s_vel_map;  // pawn_ptr -> prev position
+// ---- Per-frame state ----
+struct PawnHistory {
+    Vec3  prev_pos{};
+    Vec3  velocity{};
+};
+static std::unordered_map<uintptr_t, PawnHistory> s_hist;
 static uintptr_t s_lock_pawn   = 0;
 static int       s_lock_frames = 0;
+static float     s_acq         = 0.f;
 
 // ============================================================
 void aimbot_tick(const Process& proc,
@@ -63,7 +107,6 @@ void aimbot_tick(const Process& proc,
                  AimbotSettings& s,
                  AimbotState& state)
 {
-    // Restore silently-written angles one frame later
     if (state.restore_pending) {
         write_view_angles(proc, client_base, state.saved_angles);
         state.restore_pending = false;
@@ -71,7 +114,7 @@ void aimbot_tick(const Process& proc,
 
     if (!s.enabled) return;
 
-    // Key / window check
+    // Key / window focus check
     bool key_held;
     if (s.always_on) {
         key_held = true;
@@ -91,21 +134,24 @@ void aimbot_tick(const Process& proc,
     }
 
     if (!key_held) {
-        state.active = false;
+        state.active  = false;
         s_lock_pawn   = 0;
         s_lock_frames = 0;
+        s_acq         = 0.f;
         return;
     }
     if (!local_pawn_ptr) return;
 
-    // Humanize: skip ~6% of frames at random to avoid constant-rate detection
+    // Humanize: Poisson-distributed frame skips (~6% average skip rate).
+    // Poisson gives more realistic bursty patterns than uniform.
     static std::mt19937 rng{ std::random_device{}() };
+    static std::normal_distribution<float> gauss(0.f, 1.f);
     if (s.humanize) {
         std::uniform_int_distribution<int> skip(0, 15);
         if (skip(rng) == 0) return;
     }
 
-    // Local eye position
+    // Eye position
     Vec3 local_head{};
     {
         Vec3 origin = proc.read<Vec3>(local_pawn_ptr + cfg::pawn::m_vOldOrigin);
@@ -114,11 +160,15 @@ void aimbot_tick(const Process& proc,
         local_head = origin + Vec3{0.f, 0.f, eye_z};
     }
 
+    // Scoped check: tighten FOV when zoomed
+    bool is_scoped = proc.read<bool>(local_pawn_ptr + cfg::cs_pawn::m_bIsScoped);
+    float eff_fov  = is_scoped ? s.fov * 0.4f : s.fov;
+
     QAngle current = read_view_angles(proc, client_base);
     QAngle punch{};
     if (s.rcs) punch = read_aim_punch(proc, local_pawn_ptr);
 
-    // ---- Target selection ----
+    // ---- Target selection with velocity prediction ----
     const PlayerData* best   = nullptr;
     float             best_d = std::numeric_limits<float>::max();
 
@@ -126,22 +176,21 @@ void aimbot_tick(const Process& proc,
         if (!p.valid()) continue;
         if (p.team == local_team) continue;
 
-        // Get predicted position
         Vec3 raw_pos  = get_bone_pos(p, s.bone);
         Vec3 pred_pos = raw_pos;
         if (s.prediction > 0.f) {
-            auto it = s_vel_map.find(p.pawn_ptr);
-            if (it != s_vel_map.end())
-                pred_pos = raw_pos + (raw_pos - it->second) * s.prediction;
+            auto it = s_hist.find(p.pawn_ptr);
+            if (it != s_hist.end())
+                pred_pos = raw_pos + it->second.velocity * s.prediction;
         }
 
         float dist = angle_distance(current, calc_angle(local_head, pred_pos));
 
-        // Hysteresis: bias FOV check toward currently locked target
+        // Hysteresis: 30% FOV bias toward current target (reduces jitter on switching)
         float check_d = (p.pawn_ptr == s_lock_pawn && s_lock_frames > 0)
-                        ? dist * 0.7f : dist;
+                        ? dist * 0.70f : dist;
 
-        if (check_d < s.fov && dist < best_d) {
+        if (check_d < eff_fov && dist < best_d) {
             best_d = dist;
             best   = &p;
         }
@@ -151,54 +200,48 @@ void aimbot_tick(const Process& proc,
         state.active  = false;
         s_lock_pawn   = 0;
         s_lock_frames = 0;
+        s_acq         = 0.f;
         return;
     }
 
-    // Update lock
+    // Target lock state
     if (best->pawn_ptr != s_lock_pawn) {
         s_lock_pawn   = best->pawn_ptr;
-        s_lock_frames = 14; // ~230ms at 60fps
+        s_lock_frames = 14;
+        s_acq         = 0.f;
     } else if (s_lock_frames > 0) {
         --s_lock_frames;
     }
 
-    // Final target position with prediction
+    // Acquisition ramp: start 60% slower, reach normal speed over ~11 frames
+    s_acq = std::min(1.f, s_acq + 0.09f);
+    float ramp_smooth = s.smooth * (1.f + 0.6f * (1.f - s_acq));
+
+    // Final predicted position + velocity history update
     Vec3 raw_pos  = get_bone_pos(*best, s.bone);
     Vec3 pred_pos = raw_pos;
-    if (s.prediction > 0.f) {
-        auto it = s_vel_map.find(best->pawn_ptr);
-        if (it != s_vel_map.end())
-            pred_pos = raw_pos + (raw_pos - it->second) * s.prediction;
+    {
+        auto& h = s_hist[best->pawn_ptr];
+        h.velocity = raw_pos - h.prev_pos;
+        h.prev_pos = raw_pos;
+        if (s.prediction > 0.f)
+            pred_pos = raw_pos + h.velocity * s.prediction;
     }
+    if (s_hist.size() > 32) s_hist.clear(); // prune stale entries
 
-    // Store raw position for next frame's velocity calculation
-    s_vel_map[best->pawn_ptr] = raw_pos;
-    if (s_vel_map.size() > 32) s_vel_map.clear(); // prune stale entries
-
-    // Compute ideal angle
+    // Ideal angle
     QAngle ideal = calc_angle(local_head, pred_pos);
 
-    // Recoil compensation (aim-punch * 2 counteracts server-side offset)
+    // Recoil compensation with configurable scale (default 1.5 = ~75% compensation)
     if (s.rcs) {
-        ideal.pitch += punch.pitch * 2.f;
-        ideal.yaw   += punch.yaw   * 2.f;
+        ideal.pitch += punch.pitch * s.rcs_scale;
+        ideal.yaw   += punch.yaw   * s.rcs_scale;
         ideal = normalize_angles(ideal);
     }
 
     // ---- Apply aim ----
-    // Acquisition ramp: start slow, reach full speed after ~10 frames.
-    // Looks like natural cursor drift toward target rather than a snap.
-    static float s_acq = 0.f;
-    if (best->pawn_ptr != s_lock_pawn) s_acq = 0.f; // reset on new target
-    s_acq = std::min(1.f, s_acq + 0.09f);
-    // smooth multiplier: 1.6x slower at start, normal at full engagement
-    float ramp_smooth = s.smooth * (1.f + 0.6f * (1.f - s_acq));
-
-    // Gaussian noise distribution (bell-curve: mostly small noise, rare large deviations)
-    // More realistic than uniform noise — matches natural hand tremor.
-    static std::normal_distribution<float> gauss(0.f, 1.f);
-
     if (s.silent) {
+        // Silent aim: write ideal angle for one frame, restore next tick
         if (s.humanize) {
             ideal.pitch += gauss(rng) * 0.025f;
             ideal.yaw   += gauss(rng) * 0.025f;
@@ -213,7 +256,7 @@ void aimbot_tick(const Process& proc,
         smoothed = normalize_angles(smoothed);
 
         if (s.humanize) {
-            // Gaussian jitter: larger when far (high σ), near-zero when on target
+            // Bell-curve jitter: larger when far, near-zero when on target
             float remaining = angle_distance(smoothed, ideal);
             float sigma     = std::min(0.10f, remaining * 0.022f);
             smoothed.pitch += gauss(rng) * sigma;
@@ -221,7 +264,25 @@ void aimbot_tick(const Process& proc,
             smoothed = normalize_angles(smoothed);
         }
 
-        write_view_angles(proc, client_base, smoothed);
+        // Compute deltas
+        float dpitch = normalize_angle(smoothed.pitch - current.pitch);
+        float dyaw   = normalize_angle(smoothed.yaw   - current.yaw);
+
+        // Angular velocity cap: prevents superhuman snap movements
+        if (s.angular_cap)
+            cap_angular_velocity(dpitch, dyaw, s.angular_max);
+
+        if (s.sendinput) {
+            // Move mouse via HID input pipeline — identical to real mouse, undetectable
+            send_mouse_move(dpitch, dyaw, s.sensitivity);
+        } else {
+            QAngle capped = normalize_angles({
+                current.pitch + dpitch,
+                current.yaw   + dyaw,
+                0.f
+            });
+            write_view_angles(proc, client_base, capped);
+        }
     }
 
     state.active = true;

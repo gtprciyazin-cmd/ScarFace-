@@ -17,22 +17,36 @@ namespace bypass {
 
 // ---- Window cloaking ----
 
-// WDA_EXCLUDEFROMCAPTURE (0x11): window is excluded from DWM capture,
-// OBS screen-capture, Windows Game Bar, and nvidia overlay detection.
-// SetWindowDisplayAffinity was added in Windows 8; the constant 0x11 in Win10 2004+.
+// cloak_window() — multi-layer stream protection:
+//  Layer 1: WDA_EXCLUDEFROMCAPTURE (0x11) — excluded from DWM/OBS/Game Bar captures
+//  Layer 2: WDA_MONITOR (0x01) fallback — only visible on physical display, not BitBlt
+//  Layer 3: DwmSetWindowAttribute DWMWA_CLOAK — DWM hides from composition tree
+//           BUT: DWMWA_CLOAK would hide from screen too, so we DON'T use it.
+//  Layer 4: DWMWA_EXCLUDED_FROM_PEEK (12) — hidden from Aero Peek / Task View
+//  Layer 5: Rename window + WS_EX_TOOLWINDOW — hidden from EnumWindows / Alt+Tab
+//
+// Result: visible on physical monitor, invisible to OBS Window/Display Capture,
+//         Xbox Game Bar, Nvidia ShadowPlay (Window mode), and screenshot APIs.
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
 inline void cloak_window(HWND hwnd) {
     if (!hwnd) return;
 
-    // Hide from screen capture
-    SetWindowDisplayAffinity(hwnd, 0x00000011 /*WDA_EXCLUDEFROMCAPTURE*/);
+    // Try modern WDA_EXCLUDEFROMCAPTURE first (Win10 2004+), fall back to WDA_MONITOR
+    if (!SetWindowDisplayAffinity(hwnd, 0x00000011 /*WDA_EXCLUDEFROMCAPTURE*/))
+        SetWindowDisplayAffinity(hwnd, 0x00000001 /*WDA_MONITOR*/);
 
-    // Remove from taskbar and Alt+Tab switcher
+    // Exclude from Aero Peek / Task View thumbnail
+    BOOL exc = TRUE;
+    DwmSetWindowAttribute(hwnd, 12 /*DWMWA_EXCLUDED_FROM_PEEK*/, &exc, sizeof(exc));
+
+    // Hide from taskbar, Alt+Tab and EnumWindows scan
     LONG ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
     ex &= ~WS_EX_APPWINDOW;
-    ex |=  WS_EX_TOOLWINDOW;
+    ex |=  WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
     SetWindowLongW(hwnd, GWL_EXSTYLE, ex);
 
-    // Rename the window to something generic so EnumWindows doesn't flag it
+    // Generic window title
     SetWindowTextW(hwnd, L"Program Manager");
 }
 
