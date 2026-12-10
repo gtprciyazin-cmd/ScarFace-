@@ -607,7 +607,7 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
             cdl->AddRect(card_tl, card_br, IM_COL32(50,50,72,180), 6.f);
 
             // Image or placeholder
-            ImTextureID tid = TexCache::get(skin.gloves.name, "");
+            ImTextureID tid = (ImTextureID)(void*)TexCache::get(skin.gloves.name, "");
             float img_x = card_tl.x + (kCardW - kImgSz) * 0.5f;
             float img_y = card_tl.y + 10.f;
             if (tid) {
@@ -660,7 +660,7 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
                 cdl->AddRect(card_tl, card_br, IM_COL32(50,50,72,160), 6.f);
 
                 // Skin image or colored placeholder
-                ImTextureID tid = TexCache::get(e.name, e.icon_url);
+                ImTextureID tid = (ImTextureID)(void*)TexCache::get(e.name, e.icon_url);
                 float img_x = cursor_x + (kCardW - kImgSz) * 0.5f;
                 float img_y = cursor_y + 8.f;
                 if (tid) {
