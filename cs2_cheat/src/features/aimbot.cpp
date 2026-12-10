@@ -3,15 +3,14 @@
 #include "../bypass/obfuscate.hpp"
 #include <cmath>
 #include <limits>
+#include <random>
 
 static QAngle read_view_angles(const Process& proc, uintptr_t client_base) {
     return proc.read<QAngle>(client_base + cfg::rva::dwViewAngles);
 }
-
 static void write_view_angles(const Process& proc, uintptr_t client_base, const QAngle& a) {
     proc.write<QAngle>(client_base + cfg::rva::dwViewAngles, a);
 }
-
 static QAngle read_aim_punch(const Process& proc, uintptr_t pawn_ptr) {
     uintptr_t punch_svc = proc.read<uintptr_t>(pawn_ptr + cfg::cs_pawn::m_pAimPunchServices);
     if (!punch_svc) return {};
@@ -26,7 +25,6 @@ void aimbot_tick(const Process& proc,
                  AimbotSettings& s,
                  AimbotState& state)
 {
-    // Restore silently-written angles on the frame after firing
     if (state.restore_pending) {
         write_view_angles(proc, client_base, state.saved_angles);
         state.restore_pending = false;
@@ -34,24 +32,24 @@ void aimbot_tick(const Process& proc,
 
     if (!s.enabled) return;
 
-    bool key_held = (GetAsyncKeyState(s.key) & 0x8000) != 0;
-    // Require the game window to be in focus to avoid shooting while alt-tabbed
-    HWND fg = GetForegroundWindow();
-    if (!fg) return;
-    {
-        static constexpr auto s_sdl  = XS("SDL_app");
-        static constexpr auto s_cs2  = XS("Counter-Strike");
-        char wname[64]{};
-        GetClassNameA(fg, wname, sizeof(wname));
-        if (strstr(wname, s_sdl.get()) == nullptr && strstr(wname, s_cs2.get()) == nullptr)
-            key_held = false;
+    bool key_held;
+    if (s.always_on) {
+        key_held = true;
+    } else {
+        key_held = (GetAsyncKeyState(s.key) & 0x8000) != 0;
+        HWND fg = GetForegroundWindow();
+        if (!fg) return;
+        {
+            static constexpr auto s_sdl = XS("SDL_app");
+            static constexpr auto s_cs2 = XS("Counter-Strike");
+            char wname[64]{};
+            GetClassNameA(fg, wname, sizeof(wname));
+            if (!strstr(wname, s_sdl.get()) && !strstr(wname, s_cs2.get()))
+                key_held = false;
+        }
     }
 
-    if (!key_held) {
-        state.active = false;
-        return;
-    }
-
+    if (!key_held) { state.active = false; return; }
     if (!local_pawn_ptr) return;
 
     Vec3 local_head{};
@@ -64,27 +62,33 @@ void aimbot_tick(const Process& proc,
 
     QAngle current = read_view_angles(proc, client_base);
     QAngle punch{};
-    if (s.rcs && local_pawn_ptr) punch = read_aim_punch(proc, local_pawn_ptr);
+    if (s.rcs) punch = read_aim_punch(proc, local_pawn_ptr);
 
-    // Find best target: lowest angle distance within FOV
-    const PlayerData* best   = nullptr;
-    float             best_d = std::numeric_limits<float>::max();
+    // Humanization RNG — unique per process run
+    static std::mt19937 rng{ std::random_device{}() };
+
+    // Frame-skip bypass: skip ~6% of frames randomly to avoid constant-rate detection
+    if (s.humanize) {
+        std::uniform_int_distribution<int> skip_dist(0, 15);
+        if (skip_dist(rng) == 0) return;
+    }
+
+    const PlayerData* best = nullptr;
+    float best_d = std::numeric_limits<float>::max();
 
     for (const PlayerData& p : players) {
-        if (!p.valid())                   continue;
-        if (p.team == local_team)         continue;
+        if (!p.valid()) continue;
+        if (p.team == local_team) continue;
 
         Vec3 target_pos = p.head_pos;
-        // If bones are valid, prefer the actual head bone position
         if (p.bones_valid && p.bones[s.bone].is_finite() && !p.bones[s.bone].is_zero())
             target_pos = p.bones[s.bone];
 
         QAngle angle_to = calc_angle(local_head, target_pos);
-        float  dist     = angle_distance(current, angle_to);
-
+        float dist = angle_distance(current, angle_to);
         if (dist < s.fov && dist < best_d) {
             best_d = dist;
-            best   = &p;
+            best = &p;
         }
     }
 
@@ -96,7 +100,6 @@ void aimbot_tick(const Process& proc,
 
     QAngle ideal = calc_angle(local_head, target_pos);
 
-    // Apply recoil compensation: add punch*2 to counteract server-side offset
     if (s.rcs) {
         ideal.pitch += punch.pitch * 2.f;
         ideal.yaw   += punch.yaw   * 2.f;
@@ -104,15 +107,30 @@ void aimbot_tick(const Process& proc,
     }
 
     if (s.silent) {
-        // Silent aim: write ideal angle this frame (server uses it for bullet trace),
-        // then restore original angle next frame so the crosshair doesn't visually move.
-        state.saved_angles   = current;
+        if (s.humanize) {
+            // Tiny residual jitter on silent so angles are never byte-identical
+            std::uniform_real_distribution<float> jitter(-0.035f, 0.035f);
+            ideal.pitch += jitter(rng);
+            ideal.yaw   += jitter(rng);
+            ideal = normalize_angles(ideal);
+        }
+        state.saved_angles    = current;
         state.restore_pending = true;
         write_view_angles(proc, client_base, ideal);
     } else {
-        // Smooth aim: lerp toward ideal
         QAngle smoothed = smooth_angle(current, ideal, s.smooth);
         smoothed = normalize_angles(smoothed);
+
+        if (s.humanize) {
+            // Jitter proportional to remaining angular distance (less jitter when nearly on target)
+            float remaining = angle_distance(smoothed, ideal);
+            float scale = std::min(0.14f, remaining * 0.028f);
+            std::uniform_real_distribution<float> jitter(-scale, scale);
+            smoothed.pitch += jitter(rng);
+            smoothed.yaw   += jitter(rng);
+            smoothed = normalize_angles(smoothed);
+        }
+
         write_view_angles(proc, client_base, smoothed);
     }
 

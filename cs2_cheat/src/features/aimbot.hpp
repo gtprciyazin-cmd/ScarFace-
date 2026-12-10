@@ -3,26 +3,26 @@
 #include "../math.hpp"
 #include "../process.hpp"
 #include <vector>
-#include <optional>
 
 struct AimbotSettings {
-    bool  enabled     = true;
-    bool  silent      = false;  // write angle, restore next frame
-    bool  rcs         = true;   // subtract aim punch * 2
-    float fov         = 5.0f;   // max crosshair distance (degrees) to acquire target
-    float smooth      = 8.0f;   // higher = smoother / slower
-    int   bone        = 6;      // target bone index (default: head)
-    int   key         = VK_RBUTTON;
+    bool  enabled    = false;
+    bool  silent     = false;    // write angle, restore next frame
+    bool  rcs        = true;     // subtract aim punch * 2
+    bool  always_on  = false;    // bypass key: aim without holding key
+    bool  fov_circle = true;     // draw FOV ring on screen
+    bool  humanize   = true;     // add jitter to avoid perfect tracking
+    float fov        = 5.0f;     // max crosshair distance (degrees)
+    float smooth     = 8.0f;     // higher = slower / smoother
+    int   bone       = 6;        // target bone index (default: head = 6)
+    int   key        = VK_RBUTTON;
 };
 
 struct AimbotState {
-    bool       active{};
-    QAngle     saved_angles{};  // restored next frame after silent shot
-    bool       restore_pending{};
+    bool    active{};
+    bool    restore_pending{};
+    QAngle  saved_angles{};
 };
 
-// One call per frame, before end_frame().
-// local_pawn_ptr: the local player's pawn address (for aim punch read).
 void aimbot_tick(const Process& proc,
                  uintptr_t client_base,
                  uintptr_t local_pawn_ptr,

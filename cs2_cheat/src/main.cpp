@@ -6,258 +6,553 @@
 #include "features/esp.hpp"
 #include "features/aimbot.hpp"
 #include "features/skinchanger.hpp"
+#include "config_manager.hpp"
 #include "bypass/obfuscate.hpp"
 #include "bypass/evasion.hpp"
 #include "imgui.h"
 #include <thread>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <array>
 
-// ------------------------------------------------------------------ style ---
+// ============================================================ STYLE ===
 static void push_style() {
     ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding   = 8.f;
-    st.FrameRounding    = 4.f;
+    st.WindowRounding    = 8.f;
+    st.FrameRounding     = 4.f;
+    st.ChildRounding     = 4.f;
     st.ScrollbarRounding = 4.f;
-    st.GrabRounding     = 4.f;
-    st.TabRounding      = 4.f;
-    st.WindowBorderSize = 1.f;
-    st.FrameBorderSize  = 0.f;
-    st.ItemSpacing      = { 8.f, 6.f };
-    st.FramePadding     = { 8.f, 4.f };
-    st.WindowPadding    = { 12.f, 10.f };
+    st.GrabRounding      = 3.f;
+    st.PopupRounding     = 4.f;
+    st.WindowBorderSize  = 1.f;
+    st.FrameBorderSize   = 0.f;
+    st.ItemSpacing       = { 8.f, 5.f };
+    st.FramePadding      = { 8.f, 4.f };
+    st.WindowPadding     = { 10.f, 10.f };
+    st.ScrollbarSize     = 8.f;
+    st.GrabMinSize       = 8.f;
 
     ImVec4* c = st.Colors;
-    c[ImGuiCol_WindowBg]         = { 0.08f, 0.08f, 0.10f, 0.97f };
-    c[ImGuiCol_ChildBg]          = { 0.10f, 0.10f, 0.13f, 1.00f };
-    c[ImGuiCol_PopupBg]          = { 0.08f, 0.08f, 0.10f, 0.97f };
-    c[ImGuiCol_Border]           = { 0.25f, 0.25f, 0.30f, 0.60f };
-    c[ImGuiCol_FrameBg]          = { 0.14f, 0.14f, 0.18f, 1.00f };
-    c[ImGuiCol_FrameBgHovered]   = { 0.20f, 0.20f, 0.26f, 1.00f };
-    c[ImGuiCol_FrameBgActive]    = { 0.26f, 0.26f, 0.34f, 1.00f };
-    c[ImGuiCol_TitleBg]          = { 0.06f, 0.06f, 0.08f, 1.00f };
-    c[ImGuiCol_TitleBgActive]    = { 0.78f, 0.18f, 0.18f, 1.00f }; // red accent
-    c[ImGuiCol_MenuBarBg]        = { 0.10f, 0.10f, 0.13f, 1.00f };
-    c[ImGuiCol_ScrollbarBg]      = { 0.06f, 0.06f, 0.08f, 1.00f };
-    c[ImGuiCol_ScrollbarGrab]    = { 0.30f, 0.30f, 0.38f, 1.00f };
-    c[ImGuiCol_SliderGrab]       = { 0.86f, 0.20f, 0.20f, 1.00f };
-    c[ImGuiCol_SliderGrabActive] = { 1.00f, 0.30f, 0.30f, 1.00f };
-    c[ImGuiCol_Button]           = { 0.20f, 0.20f, 0.26f, 1.00f };
-    c[ImGuiCol_ButtonHovered]    = { 0.78f, 0.18f, 0.18f, 1.00f };
-    c[ImGuiCol_ButtonActive]     = { 0.60f, 0.12f, 0.12f, 1.00f };
-    c[ImGuiCol_Header]           = { 0.78f, 0.18f, 0.18f, 0.40f };
-    c[ImGuiCol_HeaderHovered]    = { 0.78f, 0.18f, 0.18f, 0.65f };
-    c[ImGuiCol_HeaderActive]     = { 0.78f, 0.18f, 0.18f, 1.00f };
-    c[ImGuiCol_Separator]        = { 0.25f, 0.25f, 0.30f, 0.80f };
-    c[ImGuiCol_Tab]              = { 0.14f, 0.14f, 0.18f, 1.00f };
-    c[ImGuiCol_TabHovered]       = { 0.78f, 0.18f, 0.18f, 0.80f };
-    c[ImGuiCol_TabActive]        = { 0.78f, 0.18f, 0.18f, 1.00f };
-    c[ImGuiCol_TabUnfocused]     = { 0.10f, 0.10f, 0.14f, 1.00f };
-    c[ImGuiCol_TabUnfocusedActive] = { 0.50f, 0.12f, 0.12f, 1.00f };
-    c[ImGuiCol_CheckMark]        = { 0.86f, 0.20f, 0.20f, 1.00f };
-    c[ImGuiCol_Text]             = { 0.92f, 0.92f, 0.92f, 1.00f };
-    c[ImGuiCol_TextDisabled]     = { 0.45f, 0.45f, 0.50f, 1.00f };
-    c[ImGuiCol_ResizeGrip]       = { 0.78f, 0.18f, 0.18f, 0.40f };
-    c[ImGuiCol_ResizeGripHovered]= { 0.78f, 0.18f, 0.18f, 0.80f };
-    c[ImGuiCol_ResizeGripActive] = { 0.78f, 0.18f, 0.18f, 1.00f };
+    c[ImGuiCol_WindowBg]           = { 0.051f, 0.051f, 0.075f, 0.98f };
+    c[ImGuiCol_ChildBg]            = { 0.051f, 0.051f, 0.075f, 1.00f };
+    c[ImGuiCol_PopupBg]            = { 0.055f, 0.055f, 0.080f, 0.98f };
+    c[ImGuiCol_Border]             = { 0.16f,  0.16f,  0.22f,  0.55f };
+    c[ImGuiCol_FrameBg]            = { 0.09f,  0.09f,  0.13f,  1.00f };
+    c[ImGuiCol_FrameBgHovered]     = { 0.12f,  0.12f,  0.18f,  1.00f };
+    c[ImGuiCol_FrameBgActive]      = { 0.16f,  0.16f,  0.23f,  1.00f };
+    c[ImGuiCol_TitleBg]            = { 0.051f, 0.051f, 0.075f, 1.00f };
+    c[ImGuiCol_TitleBgActive]      = { 0.051f, 0.051f, 0.075f, 1.00f };
+    c[ImGuiCol_ScrollbarBg]        = { 0.04f,  0.04f,  0.06f,  1.00f };
+    c[ImGuiCol_ScrollbarGrab]      = { 0.20f,  0.20f,  0.28f,  1.00f };
+    c[ImGuiCol_SliderGrab]         = { 0.86f,  0.18f,  0.18f,  1.00f };
+    c[ImGuiCol_SliderGrabActive]   = { 1.00f,  0.28f,  0.28f,  1.00f };
+    c[ImGuiCol_Button]             = { 0.10f,  0.10f,  0.14f,  1.00f };
+    c[ImGuiCol_ButtonHovered]      = { 0.14f,  0.14f,  0.20f,  1.00f };
+    c[ImGuiCol_ButtonActive]       = { 0.86f,  0.18f,  0.18f,  1.00f };
+    c[ImGuiCol_Header]             = { 0.11f,  0.11f,  0.17f,  1.00f };
+    c[ImGuiCol_HeaderHovered]      = { 0.13f,  0.13f,  0.19f,  1.00f };
+    c[ImGuiCol_HeaderActive]       = { 0.86f,  0.18f,  0.18f,  0.60f };
+    c[ImGuiCol_Separator]          = { 0.16f,  0.16f,  0.22f,  0.70f };
+    c[ImGuiCol_CheckMark]          = { 0.86f,  0.18f,  0.18f,  1.00f };
+    c[ImGuiCol_Text]               = { 0.92f,  0.92f,  0.95f,  1.00f };
+    c[ImGuiCol_TextDisabled]       = { 0.38f,  0.38f,  0.50f,  1.00f };
+    c[ImGuiCol_ResizeGrip]         = { 0.86f,  0.18f,  0.18f,  0.25f };
+    c[ImGuiCol_ResizeGripHovered]  = { 0.86f,  0.18f,  0.18f,  0.65f };
+    c[ImGuiCol_ResizeGripActive]   = { 0.86f,  0.18f,  0.18f,  1.00f };
 }
 
-// ------------------------------------------------------------------ helper: toggle button ---
-static bool toggle_button(const char* label, bool* value, ImVec2 size = {0,0}) {
-    bool on = *value;
-    if (on) {
-        ImGui::PushStyleColor(ImGuiCol_Button,        {0.78f,0.18f,0.18f,1.f});
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.90f,0.25f,0.25f,1.f});
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  {0.65f,0.14f,0.14f,1.f});
-    } else {
-        ImGui::PushStyleColor(ImGuiCol_Button,        {0.18f,0.18f,0.22f,1.f});
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {0.25f,0.25f,0.30f,1.f});
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  {0.30f,0.30f,0.38f,1.f});
-    }
-    bool clicked = ImGui::Button(label, size);
-    if (clicked) *value = !*value;
-    ImGui::PopStyleColor(3);
-    return clicked;
+// ============================================================ WIDGETS ===
+
+// iOS-style toggle switch. Returns current value.
+static bool toggle_switch(const char* id, bool* v) {
+    ImDrawList* dl  = ImGui::GetWindowDrawList();
+    ImVec2 pos      = ImGui::GetCursorScreenPos();
+    const float w   = 32.f, h = 16.f, r = h * 0.5f;
+
+    ImU32 track = *v ? IM_COL32(220, 46, 46, 255) : IM_COL32(38, 38, 55, 255);
+    dl->AddRectFilled(pos, { pos.x + w, pos.y + h }, track, r);
+    dl->AddRect(pos, { pos.x + w, pos.y + h }, IM_COL32(0,0,0,55), r, 0, 0.9f);
+
+    float tx = *v ? pos.x + w - r - 1.f : pos.x + r + 1.f;
+    dl->AddCircleFilled({ tx, pos.y + r }, r - 2.f, IM_COL32(238, 238, 245, 255));
+
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::InvisibleButton(id, { w, h });
+    if (ImGui::IsItemClicked()) *v = !*v;
+    ImGui::SetCursorScreenPos({ pos.x + w + 4.f, pos.y - 2.f }); // reset cursor
+    return *v;
 }
 
-// ------------------------------------------------------------------ helper: section header ---
-static void section(const char* title) {
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{0.86f,0.20f,0.20f,1.f});
+// Property row: label left, toggle right
+static void prop_bool(const char* label, bool* v) {
+    ImGui::PushID(label);
+    ImGui::SetCursorPosX(18.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.82f, 0.82f, 0.90f, 1.f });
+    ImGui::TextUnformatted(label);
+    ImGui::PopStyleColor();
+    ImGui::SameLine(452.f);
+    toggle_switch("##v", v);
+    ImGui::PopID();
+    ImGui::Dummy({ 0.f, 1.f });
+}
+
+// Property row: label + slider
+static void prop_slider_f(const char* label, float* v, float mn, float mx, const char* fmt) {
+    ImGui::PushID(label);
+    ImGui::SetCursorPosX(18.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.82f, 0.82f, 0.90f, 1.f });
+    ImGui::TextUnformatted(label);
+    ImGui::PopStyleColor();
+    ImGui::SetCursorPosX(18.f);
+    ImGui::SetNextItemWidth(462.f);
+    ImGui::SliderFloat("##v", v, mn, mx, fmt);
+    ImGui::PopID();
+    ImGui::Dummy({ 0.f, 1.f });
+}
+
+// Content section header (gray uppercase label)
+static void cs_header(const char* title) {
+    ImGui::Dummy({ 0.f, 4.f });
+    ImGui::SetCursorPosX(18.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.38f, 0.38f, 0.52f, 1.f });
     ImGui::TextUnformatted(title);
     ImGui::PopStyleColor();
-    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4{0.78f,0.18f,0.18f,0.70f});
-    ImGui::Separator();
-    ImGui::PopStyleColor();
-    ImGui::Spacing();
+    // Thin separator after header
+    ImVec2 lp = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddLine({ lp.x + 18.f, lp.y }, { lp.x + 462.f, lp.y },
+                                        IM_COL32(50, 50, 72, 170), 1.f);
+    ImGui::Dummy({ 0.f, 5.f });
 }
 
-// ------------------------------------------------------------------ skin config ---
+// Color picker row
+static void prop_color(const char* label, float* col4) {
+    ImGui::PushID(label);
+    ImGui::SetCursorPosX(18.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.82f, 0.82f, 0.90f, 1.f });
+    ImGui::TextUnformatted(label);
+    ImGui::PopStyleColor();
+    ImGui::SameLine(380.f);
+    ImGui::SetNextItemWidth(100.f);
+    ImGui::ColorEdit4("##v", col4,
+        ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaBar |
+        ImGuiColorEditFlags_NoInputs);
+    ImGui::PopID();
+    ImGui::Dummy({ 0.f, 1.f });
+}
+
+// VK code to readable string
+static const char* key_name(int vk) {
+    switch (vk) {
+        case VK_RBUTTON:  return "RMB";
+        case VK_LBUTTON:  return "LMB";
+        case VK_MBUTTON:  return "MMB";
+        case VK_XBUTTON1: return "MB4";
+        case VK_XBUTTON2: return "MB5";
+        case VK_SHIFT:    return "Shift";
+        case VK_CONTROL:  return "Ctrl";
+        case VK_MENU:     return "Alt";
+        case VK_CAPITAL:  return "CapsLk";
+        case VK_TAB:      return "Tab";
+        case VK_SPACE:    return "Space";
+        case VK_BACK:     return "Bksp";
+        default:
+            if (vk >= VK_F1 && vk <= VK_F12) {
+                static char fbuf[8]; snprintf(fbuf, sizeof(fbuf), "F%d", vk - VK_F1 + 1);
+                return fbuf;
+            }
+            if (vk >= 'A' && vk <= 'Z') {
+                static char cbuf[2]{ (char)vk, 0 }; return cbuf;
+            }
+            return "?";
+    }
+}
+
+// ============================================================ FOV CIRCLE ===
+static void draw_fov_circle(float sw, float sh, float fov_deg) {
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    float cx = sw * 0.5f, cy = sh * 0.5f;
+    // 1 degree ~ sh/90 pixels at ~90° vertical FOV
+    float radius = fov_deg * (sh / 90.f);
+    // Outer shadow ring
+    dl->AddCircle({ cx, cy }, radius, IM_COL32(0, 0, 0, 55), 64, 2.8f);
+    // Main ring (subtle white)
+    dl->AddCircle({ cx, cy }, radius, IM_COL32(255, 255, 255, 65), 64, 1.0f);
+}
+
+// ============================================================ SKIN CONFIG ===
 static SkinChangerSettings build_skins() {
     SkinChangerSettings s;
     s.enabled = true;
-    // def_index, paint_kit, seed, wear, stat_trak, name
-    // Find paint kit IDs at csgostash.com or items_game.txt
     s.skins = {
-        { 7,   490, 0, 0.001f, -1, "AK-47 | Redline"        },
-        { 16,   38, 0, 0.001f, -1, "M4A4 | Howl"            },
-        { 60,  280, 0, 0.001f, -1, "AWP | Asiimov"          },
-        { 1,   490, 0, 0.001f, -1, "Desert Eagle | Blaze"   },
-        { 4,   575, 0, 0.001f, -1, "Glock | Water Elemental"},
-        { 64,  418, 0, 0.001f, -1, "M4A1-S | Hyper Beast"   },
+        {  7, 490, 0, 0.001f, -1, "AK-47 | Redline"         },
+        { 16,  38, 0, 0.001f, -1, "M4A4 | Howl"             },
+        { 60, 280, 0, 0.001f, -1, "AWP | Asiimov"           },
+        {  1, 490, 0, 0.001f, -1, "Desert Eagle | Blaze"    },
+        {  4, 575, 0, 0.001f, -1, "Glock | Water Elemental" },
+        { 64, 418, 0, 0.001f, -1, "M4A1-S | Hyper Beast"    },
     };
-    // Gloves: def_index 5027 = Sport Gloves, paint_kit 10006 = Pandora's Box
     s.gloves = { 5027, 10006, 0, 0.001f, "Sport Gloves | Pandora's Box" };
     return s;
 }
 
-// ------------------------------------------------------------------ draw menu ---
+// ============================================================ DRAW MENU ===
 static void draw_menu(EspSettings& esp, AimbotSettings& aim,
                       SkinChangerSettings& skin,
                       int entity_count, uintptr_t client_base,
                       bool aimbot_active)
 {
-    ImGui::SetNextWindowSize({ 440.f, 480.f }, ImGuiCond_Once);
-    ImGui::SetNextWindowPos({ 60.f, 60.f }, ImGuiCond_Once);
+    static int page = 0; // 0=Players, 1=Aimbot, 2=Configs, 3=Info
+    static bool s_binding = false;
 
-    ImGui::Begin("  cs2_cheat  v1.0", nullptr,
-        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize |
-        ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::SetNextWindowSize({ 660.f, 480.f }, ImGuiCond_Once);
+    ImGui::SetNextWindowPos({ 80.f, 80.f },   ImGuiCond_Once);
 
-    // Title bar status strip
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.f, 0.f });
+    ImGui::Begin("##scarface_wnd", nullptr,
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+        ImGuiWindowFlags_NoResize   | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleVar();
+
+    ImVec2 wpos = ImGui::GetWindowPos();
+    ImDrawList* wdl = ImGui::GetWindowDrawList();
+
+    // Top accent bar
+    wdl->AddRectFilled(wpos, { wpos.x + 660.f, wpos.y + 2.f }, IM_COL32(220, 46, 46, 255));
+
+    // ============================= SIDEBAR =============================
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{ 0.057f, 0.057f, 0.082f, 1.f });
+    ImGui::BeginChild("##sb", { 160.f, 0.f }, false,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+
+    // Logo row
+    ImGui::SetCursorPos({ 14.f, 14.f });
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.95f, 0.95f, 1.f, 1.f });
+    ImGui::Text("SF");
+    ImGui::PopStyleColor();
+    ImGui::SameLine(0.f, 6.f);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 1.f);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.38f, 0.38f, 0.52f, 1.f });
+    ImGui::TextUnformatted("[EXT]");
+    ImGui::PopStyleColor();
+
+    // Top separator
+    ImGui::SetCursorPosY(40.f);
     {
-        ImVec2 wpos  = ImGui::GetWindowPos();
-        ImVec2 wsize = ImGui::GetWindowSize();
-        float bar_h  = 3.f;
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            wpos,
-            { wpos.x + wsize.x, wpos.y + bar_h },
-            IM_COL32(220, 50, 50, 255));
+        ImVec2 sp = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(
+            { sp.x + 10.f, sp.y }, { sp.x + 146.f, sp.y }, IM_COL32(50,50,70,200), 1.f);
+    }
+    ImGui::Dummy({ 0.f, 8.f });
+
+    // --- nav item helper ---
+    auto nav_item = [&](const char* label, int idx) {
+        bool sel = (page == idx);
+        ImVec2 ipos = ImGui::GetCursorScreenPos();
+        if (sel)
+            ImGui::GetWindowDrawList()->AddRectFilled(
+                ipos, { ipos.x + 2.f, ipos.y + 26.f }, IM_COL32(220, 46, 46, 255));
+
+        ImGui::PushStyleColor(ImGuiCol_Header,        sel
+            ? ImVec4{ 0.11f, 0.11f, 0.17f, 1.f } : ImVec4{ 0.f, 0.f, 0.f, 0.f });
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4{ 0.09f, 0.09f, 0.14f, 1.f });
+        ImGui::PushStyleColor(ImGuiCol_Text,          sel
+            ? ImVec4{ 0.95f, 0.95f, 1.f, 1.f } : ImVec4{ 0.55f, 0.55f, 0.68f, 1.f });
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, { 0.f, 0.5f });
+        ImGui::SetCursorPosX(10.f);
+        if (ImGui::Selectable(label, sel, 0, { 148.f, 26.f })) page = idx;
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+    };
+
+    auto cat_lbl = [](const char* t) {
+        ImGui::SetCursorPosX(12.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.35f, 0.35f, 0.50f, 1.f });
+        ImGui::TextUnformatted(t);
+        ImGui::PopStyleColor();
+        ImGui::Dummy({ 0.f, 2.f });
+    };
+
+    auto nav_disabled = [](const char* label) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.28f, 0.28f, 0.38f, 1.f });
+        ImGui::SetCursorPosX(10.f);
+        ImGui::Selectable(label, false, ImGuiSelectableFlags_Disabled, { 148.f, 26.f });
+        ImGui::PopStyleColor();
+    };
+
+    cat_lbl("VISUALS");
+    nav_item("  Players", 0);
+    nav_disabled("  World");
+
+    ImGui::Dummy({ 0.f, 6.f });
+    cat_lbl("COMBAT");
+    nav_item("  Aimbot", 1);
+    nav_disabled("  Triggerbot");
+
+    ImGui::Dummy({ 0.f, 6.f });
+    cat_lbl("SYSTEM");
+    nav_item("  Configs", 2);
+    nav_item("  Info", 3);
+
+    // Status at bottom of sidebar
+    {
+        ImVec2 sz = ImGui::GetWindowSize();
+        ImGui::SetCursorPos({ 10.f, sz.y - 32.f });
+        bool active = aimbot_active && aim.enabled;
+        ImGui::PushStyleColor(ImGuiCol_Text, active
+            ? ImVec4{ 0.20f, 0.95f, 0.35f, 1.f } : ImVec4{ 0.35f, 0.35f, 0.48f, 1.f });
+        ImGui::Text("  %s", active ? "LOCKED ON" : "standby");
+        ImGui::PopStyleColor();
     }
 
-    if (ImGui::BeginTabBar("##tabs")) {
+    ImGui::EndChild();
+    ImGui::PopStyleColor(); // sidebar ChildBg
 
-        // ======================================================= ESP tab
-        if (ImGui::BeginTabItem("  ESP  ")) {
-            section("Visibility");
-            toggle_button("ESP On/Off", &esp.enabled, {120.f, 28.f});
-            ImGui::SameLine();
-            toggle_button("Enemy Only", &esp.enemy_only, {120.f, 28.f});
+    // Vertical divider
+    wdl->AddLine({ wpos.x + 160.f, wpos.y + 2.f }, { wpos.x + 160.f, wpos.y + 480.f },
+                 IM_COL32(50, 50, 72, 180), 1.f);
 
-            section("Elements");
-            ImGui::Columns(2, nullptr, false);
-            ImGui::Checkbox("Boxes",      &esp.boxes);
-            ImGui::Checkbox("Skeleton",   &esp.skeleton);
-            ImGui::Checkbox("Names",      &esp.names);
-            ImGui::NextColumn();
-            ImGui::Checkbox("Health Bar", &esp.health_bar);
-            ImGui::Checkbox("Distance",   &esp.distance);
-            ImGui::Columns(1);
+    ImGui::SameLine(0.f, 0.f);
 
-            section("Colors");
-            ImGui::ColorEdit4("Box color",      esp.box_color,      ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar);
-            ImGui::SameLine();
-            ImGui::ColorEdit4("Skeleton color", esp.skeleton_color, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar);
-            ImGui::SameLine();
-            ImGui::ColorEdit4("Text color",     esp.text_color,     ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar);
+    // ============================= CONTENT =============================
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{ 0.f, 0.f, 0.f, 0.f });
+    ImGui::BeginChild("##content", { 0.f, 0.f }, false,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-            ImGui::EndTabItem();
+    // Page title
+    static const char* kTitles[] = { "Players", "Aimbot", "Configs", "Info" };
+    ImGui::SetCursorPos({ 18.f, 14.f });
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.90f, 0.90f, 0.95f, 1.f });
+    ImGui::Text("%s", kTitles[page < 4 ? page : 0]);
+    ImGui::PopStyleColor();
+
+    ImGui::SetCursorPosY(40.f);
+    {
+        ImVec2 lp = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(
+            lp, { lp.x + 480.f, lp.y }, IM_COL32(50,50,72,160), 1.f);
+    }
+    ImGui::Dummy({ 0.f, 8.f });
+
+    // ==================== PAGE 0: PLAYERS / ESP ====================
+    if (page == 0) {
+        cs_header("VISIBILITY");
+        prop_bool("ESP Enabled",   &esp.enabled);
+        prop_bool("Enemy Only",    &esp.enemy_only);
+
+        cs_header("ELEMENTS");
+        prop_bool("Box ESP",       &esp.boxes);
+        prop_bool("Skeleton",      &esp.skeleton);
+        prop_bool("Names",         &esp.names);
+        prop_bool("Health Bar",    &esp.health_bar);
+        prop_bool("Armor Bar",     &esp.armor_text);
+        prop_bool("Head Dot",      &esp.head_dot);
+        prop_bool("Distance",      &esp.distance);
+        prop_bool("Snap Lines",    &esp.snap_lines);
+
+        cs_header("COLORS");
+        prop_color("Box Color",      esp.box_color);
+        prop_color("Skeleton Color", esp.skeleton_color);
+        prop_color("Text Color",     esp.text_color);
+        prop_color("Snap Color",     esp.snap_color);
+    }
+
+    // ==================== PAGE 1: AIMBOT ====================
+    else if (page == 1) {
+        cs_header("SWITCHES");
+        prop_bool("Aimbot Enabled",  &aim.enabled);
+        prop_bool("Silent Aim",      &aim.silent);
+        prop_bool("Recoil Control",  &aim.rcs);
+        prop_bool("Humanize",        &aim.humanize);
+        prop_bool("FOV Circle",      &aim.fov_circle);
+
+        cs_header("ACTIVATION");
+        // Always-on vs hold key
+        {
+            ImGui::SetCursorPosX(18.f);
+            int mode = aim.always_on ? 1 : 0;
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.82f,0.82f,0.90f,1.f });
+            if (ImGui::RadioButton("Hold Key",  &mode, 0)) aim.always_on = false;
+            ImGui::SameLine(0.f, 20.f);
+            if (ImGui::RadioButton("Always On", &mode, 1)) aim.always_on = true;
+            ImGui::PopStyleColor();
+            ImGui::Dummy({ 0.f, 2.f });
         }
 
-        // ======================================================= Aimbot tab
-        if (ImGui::BeginTabItem("  Aimbot  ")) {
-            section("Control");
-            toggle_button("Aimbot On/Off", &aim.enabled, {120.f, 28.f});
-            ImGui::SameLine();
-            toggle_button("Silent Aim",    &aim.silent,  {120.f, 28.f});
-            ImGui::SameLine();
-            toggle_button("RCS",           &aim.rcs,     {80.f,  28.f});
-
-            section("Settings");
-            ImGui::SliderFloat("FOV",    &aim.fov,    0.5f, 30.f, "%.1f deg");
-            ImGui::SliderFloat("Smooth", &aim.smooth, 1.0f, 25.f, "%.1f");
-
-            static const char* bone_names[] = {
-                "Head (6)", "Neck (5)", "Spine2 (4)", "Chest (3)"
-            };
-            static const int bone_vals[] = { 6, 5, 4, 3 };
-            static int bone_sel = 0;
-            ImGui::Combo("Target bone", &bone_sel, bone_names, 4);
-            aim.bone = bone_vals[bone_sel];
-
-            section("Status");
-            ImGui::TextColored(
-                aimbot_active ? ImVec4{0.2f,1.f,0.2f,1.f} : ImVec4{0.6f,0.6f,0.6f,1.f},
-                aimbot_active ? "[ LOCKED ]" : "[ idle ]");
-            ImGui::TextDisabled("Hold RMB to aim");
-
-            ImGui::EndTabItem();
-        }
-
-        // ======================================================= Skinchanger tab
-        if (ImGui::BeginTabItem("  Skins  ")) {
-            section("Skinchanger");
-            toggle_button("Enabled##sk", &skin.enabled, {120.f, 28.f});
-
-            section("Weapons");
-            if (ImGui::BeginTable("skins_tbl", 3,
-                ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
-                ImGuiTableFlags_SizingStretchProp))
-            {
-                ImGui::TableSetupColumn("Weapon",    ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn("Paint Kit", ImGuiTableColumnFlags_WidthFixed, 80.f);
-                ImGui::TableSetupColumn("Wear",      ImGuiTableColumnFlags_WidthFixed, 60.f);
-                ImGui::TableHeadersRow();
-
-                for (SkinEntry& e : skin.skins) {
-                    ImGui::TableNextRow();
-                    ImGui::TableSetColumnIndex(0);
-                    ImGui::TextUnformatted(e.name.empty() ? "?" : e.name.c_str());
-                    ImGui::TableSetColumnIndex(1);
-                    ImGui::Text("%d", e.paint_kit);
-                    ImGui::TableSetColumnIndex(2);
-                    ImGui::Text("%.3f", e.wear);
+        // Key bind
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.82f,0.82f,0.90f,1.f });
+            ImGui::TextUnformatted("Activation Key");
+            ImGui::PopStyleColor();
+            ImGui::SameLine(360.f);
+            char kbuf[32];
+            snprintf(kbuf, sizeof(kbuf), s_binding ? " Press key... " : "[ %s ]", key_name(aim.key));
+            if (ImGui::Button(kbuf, { 120.f, 22.f }))
+                s_binding = true;
+            if (s_binding) {
+                for (int k = 1; k < 256; ++k) {
+                    if (GetAsyncKeyState(k) & 1) {
+                        if (k != VK_ESCAPE) aim.key = k;
+                        s_binding = false;
+                        break;
+                    }
                 }
-                ImGui::EndTable();
             }
-
-            section("Gloves");
-            if (skin.gloves.def_index) {
-                ImGui::Text("Model: %s", skin.gloves.name.empty() ? "?" : skin.gloves.name.c_str());
-                ImGui::SameLine();
-                ImGui::TextDisabled("[def %u]", skin.gloves.def_index);
-            } else {
-                ImGui::TextDisabled("No glove configured");
-            }
-            ImGui::TextDisabled("Edit build_skins() in main.cpp to change skins.");
-
-            ImGui::EndTabItem();
+            ImGui::Dummy({ 0.f, 2.f });
         }
 
-        // ======================================================= Info tab
-        if (ImGui::BeginTabItem("  Info  ")) {
-            section("Runtime");
-            ImGui::Text("client.dll : 0x%llX", (unsigned long long)client_base);
-            ImGui::Text("Entities   : %d", entity_count);
+        cs_header("TARGET BONE");
+        {
+            struct BoneOpt { int idx; const char* name; };
+            static constexpr BoneOpt kBones[] = {
+                { 6, "Head"         },
+                { 5, "Neck"         },
+                { 4, "Spine Upper"  },
+                { 3, "Spine Lower"  },
+                { 0, "Pelvis"       },
+                { 8, "Shoulder L"   },
+                {13, "Shoulder R"   },
+            };
+            static constexpr int kBoneCount = static_cast<int>(std::size(kBones));
 
-            section("Hotkeys");
-            ImGui::BulletText("INSERT       - Toggle menu");
-            ImGui::BulletText("Right Mouse  - Aimbot");
+            static int sel = 0;
+            for (int i = 0; i < kBoneCount; ++i)
+                if (kBones[i].idx == aim.bone) { sel = i; break; }
 
-            section("Offsets");
-            ImGui::TextDisabled("Dump: a2x/cs2-dumper  2026-11-24");
-            ImGui::TextDisabled("Re-dump after every game update.");
-
-            ImGui::EndTabItem();
+            ImGui::SetCursorPosX(18.f);
+            ImGui::SetNextItemWidth(462.f);
+            if (ImGui::BeginCombo("##bone", kBones[sel].name)) {
+                for (int i = 0; i < kBoneCount; ++i) {
+                    bool is_sel = (sel == i);
+                    if (ImGui::Selectable(kBones[i].name, is_sel))
+                        sel = i;
+                    if (is_sel) ImGui::SetItemDefaultFocus();
+                }
+                aim.bone = kBones[sel].idx;
+                ImGui::EndCombo();
+            }
+            ImGui::Dummy({ 0.f, 2.f });
         }
 
-        ImGui::EndTabBar();
+        cs_header("SETTINGS");
+        prop_slider_f("FOV (degrees)", &aim.fov,    0.5f, 30.f, "%.1f");
+        prop_slider_f("Smooth",        &aim.smooth, 1.0f, 25.f, "%.1f");
     }
+
+    // ==================== PAGE 2: CONFIGS ====================
+    else if (page == 2) {
+        cs_header("CONFIG FILE");
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.5f,0.5f,0.6f,1.f });
+            ImGui::TextUnformatted("sf_config.ini");
+            ImGui::PopStyleColor();
+            ImGui::Dummy({ 0.f, 8.f });
+        }
+        {
+            ImGui::SetCursorPosX(18.f);
+            if (ImGui::Button("  Save Config  ", { 150.f, 28.f })) {
+                cfg_mgr::save(esp, aim);
+            }
+            ImGui::SameLine(0.f, 12.f);
+            if (ImGui::Button("  Load Config  ", { 150.f, 28.f })) {
+                cfg_mgr::load(esp, aim);
+            }
+            ImGui::Dummy({ 0.f, 4.f });
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.08f,0.08f,0.11f,1.f });
+            if (ImGui::Button("  Reset Defaults  ", { 150.f, 28.f })) {
+                esp = EspSettings{};
+                aim = AimbotSettings{};
+            }
+            ImGui::PopStyleColor();
+        }
+
+        cs_header("SKINCHANGER");
+        {
+            prop_bool("Enabled##sk", &skin.enabled);
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.5f,0.5f,0.6f,1.f });
+            ImGui::TextUnformatted("Weapon skins: edit build_skins() in main.cpp");
+            ImGui::PopStyleColor();
+        }
+
+        cs_header("LOADED SKINS");
+        if (ImGui::BeginTable("##sk_tbl", 3,
+            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
+            ImGuiTableFlags_SizingStretchProp, { 462.f, 0.f }))
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::TableSetupColumn("Weapon",    ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Kit",       ImGuiTableColumnFlags_WidthFixed, 60.f);
+            ImGui::TableSetupColumn("Wear",      ImGuiTableColumnFlags_WidthFixed, 55.f);
+            ImGui::TableHeadersRow();
+            for (auto& e : skin.skins) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(e.name.empty() ? "?" : e.name.c_str());
+                ImGui::TableSetColumnIndex(1); ImGui::Text("%d", e.paint_kit);
+                ImGui::TableSetColumnIndex(2); ImGui::Text("%.3f", e.wear);
+            }
+            ImGui::EndTable();
+        }
+    }
+
+    // ==================== PAGE 3: INFO ====================
+    else if (page == 3) {
+        cs_header("RUNTIME");
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::Text("client.dll  :  0x%llX", static_cast<unsigned long long>(client_base));
+            ImGui::SetCursorPosX(18.f);
+            ImGui::Text("Players     :  %d", entity_count);
+            ImGui::SetCursorPosX(18.f);
+            ImGui::Text("Aimbot      :  %s", aim.enabled ? "ON" : "off");
+        }
+
+        cs_header("HOTKEYS");
+        {
+            ImGui::SetCursorPosX(18.f); ImGui::BulletText("INSERT         toggle menu");
+            ImGui::SetCursorPosX(18.f); ImGui::BulletText("RMB (default)  aimbot");
+            ImGui::SetCursorPosX(18.f); ImGui::BulletText("SHIFT+F1       inject (loader)");
+        }
+
+        cs_header("BYPASS ACTIVE");
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.20f,0.90f,0.35f,1.f });
+            ImGui::BulletText("Direct syscalls  (NtRVM / NtWVM / NtOP)");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("Overlay cloak    (WDA_EXCLUDEFROMCAPTURE)");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("Thread hidden    (ThreadHideFromDebugger)");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("PE header wiped");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("XOR string obfuscation");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::BulletText("Aimbot humanize  (jitter + frame-skip)");
+            ImGui::PopStyleColor();
+        }
+
+        cs_header("OFFSETS");
+        {
+            ImGui::SetCursorPosX(18.f);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4{ 0.38f,0.38f,0.52f,1.f });
+            ImGui::TextUnformatted("Dump: a2x/cs2-dumper  2026-11-24");
+            ImGui::SetCursorPosX(18.f);
+            ImGui::TextUnformatted("Re-dump after every game update.");
+            ImGui::PopStyleColor();
+        }
+    }
+
+    ImGui::EndChild();
+    ImGui::PopStyleColor(); // content ChildBg
+
     ImGui::End();
 }
 
-// ------------------------------------------------------------------ resolve local pawn ---
+// ============================================================ LOCAL PAWN ===
 static uintptr_t resolve_local_pawn(const Process& proc, uintptr_t client_base,
                                      uintptr_t local_ctrl)
 {
@@ -272,25 +567,15 @@ static uintptr_t resolve_local_pawn(const Process& proc, uintptr_t client_base,
     return proc.read<uintptr_t>(chunk + 0x78ULL * (idx & 0x1FF));
 }
 
-// ------------------------------------------------------------------ main loop ---
+// ============================================================ GAME LOOP ===
 static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
-    EspSettings      esp_s;
-    AimbotSettings   aim_s;
-    AimbotState      aim_state;
-    SkinChangerSettings skin_s = build_skins();
+    EspSettings          esp_s;
+    AimbotSettings       aim_s;
+    AimbotState          aim_state;
+    SkinChangerSettings  skin_s = build_skins();
 
-    aim_s.fov    = 5.f;
-    aim_s.smooth = 8.f;
-    aim_s.rcs    = true;
-    aim_s.key    = VK_RBUTTON;
-
-    // Default ESP colors (RGBA 0..1)
-    esp_s.box_color[0]      = 0.86f; esp_s.box_color[1]      = 0.20f;
-    esp_s.box_color[2]      = 0.20f; esp_s.box_color[3]      = 1.00f;
-    esp_s.skeleton_color[0] = 1.00f; esp_s.skeleton_color[1] = 1.00f;
-    esp_s.skeleton_color[2] = 1.00f; esp_s.skeleton_color[3] = 0.70f;
-    esp_s.text_color[0]     = 1.00f; esp_s.text_color[1]     = 1.00f;
-    esp_s.text_color[2]     = 1.00f; esp_s.text_color[3]     = 0.90f;
+    // Try to load saved config
+    cfg_mgr::load(esp_s, aim_s);
 
     push_style();
 
@@ -301,38 +586,41 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         overlay.sync_to_target();
         overlay.begin_frame();
 
-        // Toggle menu
         if (GetAsyncKeyState(VK_INSERT) & 1)
             show_menu = !show_menu;
 
-        // Allow mouse input through the overlay only while the menu is open
+        // Allow mouse input through overlay only when menu is open
         LONG ex = GetWindowLongW(overlay.hwnd(), GWL_EXSTYLE);
-        if (show_menu)
-            SetWindowLongW(overlay.hwnd(), GWL_EXSTYLE, ex & ~WS_EX_TRANSPARENT);
-        else
-            SetWindowLongW(overlay.hwnd(), GWL_EXSTYLE, ex | WS_EX_TRANSPARENT);
+        SetWindowLongW(overlay.hwnd(), GWL_EXSTYLE,
+            show_menu ? (ex & ~WS_EX_TRANSPARENT) : (ex | WS_EX_TRANSPARENT));
 
-        // ---- World state ----
+        // === World state ===
         uintptr_t local_ctrl = proc.read<uintptr_t>(client_base + cfg::rva::dwLocalPlayerController);
         uintptr_t local_pawn = resolve_local_pawn(proc, client_base, local_ctrl);
         int local_team = local_pawn
             ? proc.read<uint8_t>(local_pawn + cfg::entity::m_iTeamNum) : 0;
-        Matrix4x4 vp = proc.read<Matrix4x4>(client_base + cfg::rva::dwViewMatrix);
+        Matrix4x4 vp           = proc.read<Matrix4x4>(client_base + cfg::rva::dwViewMatrix);
         std::vector<PlayerData> players = read_players(proc, client_base, local_ctrl);
-
-        // ---- Features ----
-        aimbot_tick(proc, client_base, local_pawn, local_team, players, aim_s, aim_state);
 
         Vec3 local_origin = local_pawn
             ? proc.read<Vec3>(local_pawn + cfg::pawn::m_vOldOrigin) : Vec3{};
 
+        // === Features ===
+        aimbot_tick(proc, client_base, local_pawn, local_team, players, aim_s, aim_state);
+
         if (esp_s.enabled)
-            draw_esp(players, vp, overlay.width(), overlay.height(), local_team, esp_s, local_origin);
+            draw_esp(players, vp,
+                     overlay.width(), overlay.height(),
+                     local_team, esp_s, local_origin);
+
+        // FOV circle
+        if (aim_s.enabled && aim_s.fov_circle)
+            draw_fov_circle(overlay.width(), overlay.height(), aim_s.fov);
 
         if (skin_s.enabled && local_pawn && (frame % 60) == 0)
             skinchanger_tick(proc, client_base, local_pawn, skin_s);
 
-        // ---- Menu ----
+        // === Menu ===
         if (show_menu)
             draw_menu(esp_s, aim_s, skin_s,
                       static_cast<int>(players.size()),
@@ -344,25 +632,21 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
     }
 }
 
-// ------------------------------------------------------------------ loader splash ---
+// ============================================================ LOADER ===
 static void show_loader() {
     HANDLE hcon = GetStdHandle(STD_OUTPUT_HANDLE);
-
-    // Enable ANSI escape codes on Windows 10+
     DWORD con_mode{};
     GetConsoleMode(hcon, &con_mode);
     SetConsoleMode(hcon, con_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 
-    // Resize console: 130 cols × 45 rows
     COORD buf_size{ 130, 45 };
     SetConsoleScreenBufferSize(hcon, buf_size);
     SMALL_RECT win_rect{ 0, 0, 129, 44 };
     SetConsoleWindowInfo(hcon, TRUE, &win_rect);
 
-    // Clear screen
     printf("\033[2J\033[H");
 
-    // ASCII art for O G U Z B A B A 0 6  — each letter: 7 rows × 6 chars
+    // O G U Z B A B A 0 6  ASCII art — 7 rows, 10 characters
     static const char* art[10][7] = {
         // O
         {" $$$$ ","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
@@ -395,17 +679,11 @@ static void show_loader() {
     }
 
     printf("\n");
-    printf("  \033[90m%s\033[0m\n",
-           "======================================================================");
-    printf("\n");
-    printf("  \033[93m                   >> SHIFT+F1 TO INJECT <<\033[0m\n");
-    printf("\n");
-    printf("  \033[90m%s\033[0m\n",
-           "======================================================================");
-    printf("\n\n");
+    printf("  \033[90m============================================================\033[0m\n\n");
+    printf("  \033[93m               >>  SHIFT + F1  TO  INJECT  <<\033[0m\n\n");
+    printf("  \033[90m============================================================\033[0m\n\n");
     printf("  \033[90mWaiting...\033[0m\n");
 
-    // Block until SHIFT+F1
     while (true) {
         if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_F1) & 0x8000)) {
             printf("\n  \033[92m[+] Injecting...\033[0m\n\n");
@@ -416,12 +694,9 @@ static void show_loader() {
     }
 }
 
-// ------------------------------------------------------------------ WinMain ---
+// ============================================================ WINMAIN ===
 int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
-    // Anti-analysis: bail if a debugger is attached
     if (bypass::is_debugged()) return 0;
-
-    // Hide main thread from debugger / VAC thread scanner
     bypass::hide_thread_from_debugger();
 
     AllocConsole();
@@ -429,10 +704,7 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     freopen_s(&dummy, "CONOUT$", "w", stdout);
     SetConsoleTitleA("Program Manager");
 
-    // Show splash screen and wait for SHIFT+F1 to inject
     show_loader();
-
-    // Wipe own PE header after all init (makes signature scans harder)
     bypass::wipe_pe_header();
 
     static constexpr auto s_sdl_class = XS("SDL_app");
@@ -455,16 +727,15 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
 
     if (!proc.validate_module(client_base, 50 * 1024 * 1024)) {
         printf("  \033[91m[!] PE validation failed.\033[0m\n");
-        MessageBoxA(nullptr,
-            "Module PE validation failed.\nRe-dump offsets for your build.",
-            "Error", MB_ICONERROR);
+        MessageBoxA(nullptr, "Module PE validation failed.\nRe-dump offsets for your build.",
+                    "Error", MB_ICONERROR);
         return 1;
     }
-    printf("  \033[92m[+] base = 0x%llX\033[0m\n", (unsigned long long)client_base);
+    printf("  \033[92m[+] base = 0x%llX\033[0m\n",
+           static_cast<unsigned long long>(client_base));
 
     HWND cs2_hwnd = nullptr;
     while (!cs2_hwnd) {
-        // Use obfuscated strings — not plain literals in .rdata
         cs2_hwnd = FindWindowA(s_sdl_class.get(), s_cs2_title.get());
         if (!cs2_hwnd) cs2_hwnd = FindWindowA(nullptr, s_cs2_title.get());
         if (!cs2_hwnd)
@@ -478,10 +749,9 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
         return 1;
     }
 
-    // Hide overlay from OBS/capture and taskbar/Alt+Tab
     bypass::cloak_window(overlay.hwnd());
 
-    printf("  \033[92m[+] Active  |  INSERT = menu  |  RMB = aimbot\033[0m\n\n");
+    printf("  \033[92m[+] Active  |  INSERT = menu  |  RMB = aimbot  |  config loaded\033[0m\n\n");
 
     run(proc, client_base, overlay);
     return 0;
