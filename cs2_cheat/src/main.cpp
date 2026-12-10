@@ -760,7 +760,7 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
 
         cs_header("HOTKEYS");
         {
-            ImGui::SetCursorPosX(18.f); ImGui::BulletText("INSERT         toggle menu");
+            ImGui::SetCursorPosX(18.f); ImGui::BulletText("INSERT / SHIFT+F1  toggle menu");
             ImGui::SetCursorPosX(18.f); ImGui::BulletText("RMB (default)  aimbot");
             ImGui::SetCursorPosX(18.f); ImGui::BulletText("SHIFT+F1       inject (loader)");
         }
@@ -842,7 +842,9 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         overlay.sync_to_target();
         overlay.begin_frame();
 
-        if (GetAsyncKeyState(VK_INSERT) & 1)
+        // INSERT veya SHIFT+F1 ile menü aç/kapa
+        if ((GetAsyncKeyState(VK_INSERT) & 1) ||
+            ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_F1) & 1)))
             show_menu = !show_menu;
 
         // Allow mouse input through overlay only when menu is open
