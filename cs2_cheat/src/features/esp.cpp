@@ -66,7 +66,8 @@ void draw_esp(const std::vector<PlayerData>& players,
               const Matrix4x4& vp,
               float sw, float sh,
               int local_team,
-              const EspSettings& s)
+              const EspSettings& s,
+              Vec3 local_origin)
 {
     if (!s.enabled) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
@@ -107,10 +108,12 @@ void draw_esp(const std::vector<PlayerData>& players,
         }
 
         if (s.distance) {
-            // Approximate distance from box height (larger box = closer)
-            float dist_approx = (sw * 0.9f) / (h + 0.001f);
+            // Real world distance: CS2 units * 0.0254 = meters (1 unit ≈ 1 inch)
+            float dist_m = local_origin.is_finite()
+                ? (p.origin - local_origin).length() * 0.0254f
+                : (sw * 0.9f) / (h + 0.001f);
             char dbuf[32];
-            std::snprintf(dbuf, sizeof(dbuf), "%.0fm", dist_approx);
+            std::snprintf(dbuf, sizeof(dbuf), "%.0fm", dist_m);
             float dw = ImGui::CalcTextSize(dbuf).x;
             dl->AddText({ head_s.x - dw*0.5f, ty }, IM_COL32(180,180,180,200), dbuf);
         }

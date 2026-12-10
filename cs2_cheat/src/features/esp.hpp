@@ -22,4 +22,5 @@ void draw_esp(const std::vector<PlayerData>& players,
               const Matrix4x4& view_matrix,
               float screen_w, float screen_h,
               int local_team,
-              const EspSettings& s);
+              const EspSettings& s,
+              Vec3 local_origin = {});

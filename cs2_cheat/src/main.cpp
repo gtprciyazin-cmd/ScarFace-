@@ -323,8 +323,11 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         // ---- Features ----
         aimbot_tick(proc, client_base, local_pawn, local_team, players, aim_s, aim_state);
 
+        Vec3 local_origin = local_pawn
+            ? proc.read<Vec3>(local_pawn + cfg::pawn::m_vOldOrigin) : Vec3{};
+
         if (esp_s.enabled)
-            draw_esp(players, vp, overlay.width(), overlay.height(), local_team, esp_s);
+            draw_esp(players, vp, overlay.width(), overlay.height(), local_team, esp_s, local_origin);
 
         if (skin_s.enabled && local_pawn && (frame % 60) == 0)
             skinchanger_tick(proc, client_base, local_pawn, skin_s);
@@ -432,10 +435,8 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     // Wipe own PE header after all init (makes signature scans harder)
     bypass::wipe_pe_header();
 
-    static constexpr auto s_cs2_exe    = XS("cs2.exe");
-    static constexpr auto s_client_dll = XS("client.dll");
-    static constexpr auto s_sdl_class  = XS("SDL_app");
-    static constexpr auto s_cs2_title  = XS("Counter-Strike 2");
+    static constexpr auto s_sdl_class = XS("SDL_app");
+    static constexpr auto s_cs2_title = XS("Counter-Strike 2");
 
     printf("  \033[90m[*] Waiting for target...\033[0m\n");
     Process proc;
