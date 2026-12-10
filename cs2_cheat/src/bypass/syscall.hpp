@@ -133,11 +133,14 @@ using FnNtWriteVirtualMemory = NTSTATUS(NTAPI*)(
     SIZE_T   NumberOfBytesToWrite,
     PSIZE_T  NumberOfBytesWritten);
 
+// CLIENT_ID may not be exposed in all SDK configurations — define locally
+struct NtClientId { HANDLE UniqueProcess; HANDLE UniqueThread; };
+
 using FnNtOpenProcess = NTSTATUS(NTAPI*)(
     PHANDLE             ProcessHandle,
     ACCESS_MASK         DesiredAccess,
     POBJECT_ATTRIBUTES  ObjectAttributes,
-    PCLIENT_ID          ClientId);
+    NtClientId*         ClientId);
 
 // Singleton holder for resolved stubs.
 struct SyscallStubs {

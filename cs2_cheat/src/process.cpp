@@ -31,7 +31,7 @@ bool Process::attach(const wchar_t* process_name) {
         // Use direct syscall NtOpenProcess — skips API hooks
         OBJECT_ATTRIBUTES oa{};
         oa.Length = sizeof(oa);
-        CLIENT_ID cid{};
+        bypass::NtClientId cid{};
         cid.UniqueProcess = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(pid_));
         cid.UniqueThread  = nullptr;
         HANDLE h{};
