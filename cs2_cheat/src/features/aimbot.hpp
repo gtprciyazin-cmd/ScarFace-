@@ -13,6 +13,7 @@ struct AimbotSettings {
     bool  humanize    = true;    // jitter + frame-skip anti-detection
     bool  sendinput   = true;    // use SendInput instead of view angle write (harder to detect)
     bool  angular_cap = true;    // cap max angular velocity per frame
+    bool  backtrack   = true;    // lag-compensation backtrack (pick best historical position)
     float fov         = 5.0f;    // max crosshair distance (degrees)
     float smooth      = 8.0f;    // higher = slower/smoother (adaptive ease-out)
     float prediction  = 0.5f;    // velocity prediction strength (0=off, 2=aggressive)

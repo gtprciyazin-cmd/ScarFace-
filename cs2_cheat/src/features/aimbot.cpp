@@ -88,10 +88,20 @@ static Vec3 get_bone_pos(const PlayerData& p, int preferred) {
     return p.head_pos;
 }
 
+// ---- Backtrack buffer ----
+static constexpr int kBtSlots = 12;
+struct BtRecord {
+    Vec3  pos{};
+    float time = 0.f;
+};
+
 // ---- Per-frame state ----
 struct PawnHistory {
     Vec3  prev_pos{};
     Vec3  velocity{};
+    std::array<BtRecord, kBtSlots> bt{};
+    int   bt_head = 0;
+    float tremor_phase = 0.f;   // per-target natural oscillation phase
 };
 static std::unordered_map<uintptr_t, PawnHistory> s_hist;
 static uintptr_t s_lock_pawn   = 0;
@@ -217,7 +227,9 @@ void aimbot_tick(const Process& proc,
     s_acq = std::min(1.f, s_acq + 0.09f);
     float ramp_smooth = s.smooth * (1.f + 0.6f * (1.f - s_acq));
 
-    // Final predicted position + velocity history update
+    // Final predicted position + velocity history update + backtrack store
+    float now_sec = std::chrono::duration<float>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
     Vec3 raw_pos  = get_bone_pos(*best, s.bone);
     Vec3 pred_pos = raw_pos;
     {
@@ -226,6 +238,27 @@ void aimbot_tick(const Process& proc,
         h.prev_pos = raw_pos;
         if (s.prediction > 0.f)
             pred_pos = raw_pos + h.velocity * s.prediction;
+
+        // Store backtrack record
+        h.bt[h.bt_head % kBtSlots] = { raw_pos, now_sec };
+        h.bt_head++;
+
+        // If backtrack enabled, pick the BT position closest to current aim
+        // within lag-comp window (~200ms)
+        if (s.humanize && h.bt_head > 2) {
+            float best_bt_d = angle_distance(current, calc_angle(local_head, pred_pos));
+            for (int bi = 0; bi < kBtSlots; ++bi) {
+                const auto& rec = h.bt[bi];
+                if (rec.time < 0.001f) continue;
+                float age = now_sec - rec.time;
+                if (age < 0.002f || age > 0.19f) continue; // 2ms–190ms window
+                float bt_d = angle_distance(current, calc_angle(local_head, rec.pos));
+                if (bt_d < best_bt_d) {
+                    best_bt_d = bt_d;
+                    pred_pos  = rec.pos;
+                }
+            }
+        }
     }
     if (s_hist.size() > 32) s_hist.clear(); // prune stale entries
 
@@ -261,6 +294,14 @@ void aimbot_tick(const Process& proc,
             float sigma     = std::min(0.10f, remaining * 0.022f);
             smoothed.pitch += gauss(rng) * sigma;
             smoothed.yaw   += gauss(rng) * sigma;
+
+            // Micro-tremor: low-frequency oscillation (1-2 Hz) mimicking hand tremor
+            auto& h = s_hist[best->pawn_ptr];
+            h.tremor_phase += 0.08f; // ~1.3 Hz at 60fps
+            float trem_amp  = std::min(0.04f, remaining * 0.008f);
+            smoothed.pitch += std::sin(h.tremor_phase)        * trem_amp;
+            smoothed.yaw   += std::cos(h.tremor_phase * 1.3f) * trem_amp;
+
             smoothed = normalize_angles(smoothed);
         }
 
