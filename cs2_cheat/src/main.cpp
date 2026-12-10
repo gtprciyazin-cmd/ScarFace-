@@ -856,8 +856,9 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         printf("  \033[93m[!] Menu toggle: INSERT key\033[0m\n\n");
     }
 
-    bool show_menu = false;
-    int  frame     = 0;
+    bool show_menu  = false;
+    int  frame      = 0;
+    int  hint_ticks = 300; // show "PRESS INSERT" for ~5s at 60fps
 
     while (overlay.poll_events()) {
         overlay.sync_to_target();
@@ -910,6 +911,23 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
                       static_cast<int>(players.size()),
                       client_base, aim_state.active);
 
+        // "PRESS INSERT" hint — shown for first ~5 seconds after startup
+        if (hint_ticks > 0) {
+            --hint_ticks;
+            float alpha = hint_ticks > 60 ? 1.f : hint_ticks / 60.f;
+            auto* dl = ImGui::GetBackgroundDrawList();
+            const char* txt = "OGUZBABAPRIVATE  |  INSERT = Menu Ac/Kapat";
+            ImVec2 tsz = ImGui::CalcTextSize(txt);
+            float sx = (overlay.width()  - tsz.x) * 0.5f;
+            float sy = overlay.height() - 36.f;
+            ImU32 shadow = IM_COL32(0, 0, 0, (int)(180 * alpha));
+            ImU32 col    = IM_COL32(255, 80, 80, (int)(220 * alpha));
+            dl->AddRectFilled({ sx - 10, sy - 6 }, { sx + tsz.x + 10, sy + tsz.y + 6 },
+                              IM_COL32(0, 0, 0, (int)(140 * alpha)), 4.f);
+            dl->AddText({ sx + 1, sy + 1 }, shadow, txt);
+            dl->AddText({ sx, sy }, col, txt);
+        }
+
         overlay.end_frame();
         ++frame;
         std::this_thread::sleep_for(std::chrono::microseconds(4000));
@@ -919,127 +937,90 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
     CoUninitialize();
 }
 
-// ============================================================ LOADER ===
-static void show_loader() {
-    HANDLE hcon = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD con_mode{};
-    GetConsoleMode(hcon, &con_mode);
-    SetConsoleMode(hcon, con_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-
-    COORD buf_size{ 130, 45 };
-    SetConsoleScreenBufferSize(hcon, buf_size);
-    SMALL_RECT win_rect{ 0, 0, 129, 44 };
-    SetConsoleWindowInfo(hcon, TRUE, &win_rect);
-
-    printf("\033[2J\033[H");
-
-    // O G U Z B A B A 0 6  ASCII art — 7 rows, 10 characters
-    static const char* art[10][7] = {
-        // O
-        {" $$$$ ","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
-        // G
-        {" $$$$ ","$$    ","$$    ","$$ $$$","$$  $$","$$  $$"," $$$$$"},
-        // U
-        {"$$  $$","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
-        // Z
-        {"$$$$$$","    $$","   $$ ","  $$  "," $$   ","$$    ","$$$$$$"},
-        // B
-        {"$$$$$ ","$$  $$","$$  $$","$$$$$ ","$$  $$","$$  $$","$$$$$ "},
-        // A
-        {" $$$  ","$$  $$","$$  $$","$$$$$$","$$  $$","$$  $$","$$  $$"},
-        // B
-        {"$$$$$ ","$$  $$","$$  $$","$$$$$ ","$$  $$","$$  $$","$$$$$ "},
-        // A
-        {" $$$  ","$$  $$","$$  $$","$$$$$$","$$  $$","$$  $$","$$  $$"},
-        // 0
-        {" $$$$ ","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
-        // 6
-        {" $$$$ ","$$    ","$$    ","$$$$$ ","$$  $$","$$  $$"," $$$$ "},
-    };
-
-    printf("\n\n");
-    for (int row = 0; row < 7; ++row) {
-        printf("  ");
-        for (int ch = 0; ch < 10; ++ch)
-            printf("\033[92m%s\033[0m ", art[ch][row]);
-        printf("\n");
-    }
-
-    printf("\n");
-    printf("  \033[90m============================================================\033[0m\n\n");
-    printf("  \033[93m               >>  SHIFT + F1  TO  INJECT  <<\033[0m\n\n");
-    printf("  \033[90m============================================================\033[0m\n\n");
-    printf("  \033[90mWaiting...\033[0m\n");
-
-    while (true) {
-        if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_F1) & 0x8000)) {
-            printf("\n  \033[92m[+] Injecting...\033[0m\n\n");
-            Sleep(800);
-            break;
-        }
-        Sleep(50);
-    }
-}
-
 // ============================================================ WINMAIN ===
 int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     if (bypass::is_debugged()) return 0;
     bypass::hide_thread_from_debugger();
-
-    AllocConsole();
-    FILE* dummy{};
-    freopen_s(&dummy, "CONOUT$", "w", stdout);
-    SetConsoleTitleA("Program Manager");
-
-    show_loader();
     bypass::wipe_pe_header();
 
     static constexpr auto s_sdl_class = XS("SDL_app");
     static constexpr auto s_cs2_title = XS("Counter-Strike 2");
 
-    printf("  \033[90m[*] Waiting for target...\033[0m\n");
+    // Wait up to 60s for CS2 silently
     Process proc;
-    while (!proc.attach(reinterpret_cast<const wchar_t*>(L"cs2.exe")))
+    for (int i = 0; i < 30; ++i) {
+        if (proc.attach(reinterpret_cast<const wchar_t*>(L"cs2.exe"))) break;
         std::this_thread::sleep_for(std::chrono::seconds(2));
-    printf("  \033[92m[+] PID %lu attached\033[0m\n", proc.pid());
+    }
+    if (!proc.valid()) {
+        MessageBoxA(nullptr,
+            "CS2 bulunamadi!\n\nOnce CS2'yi ac, sonra bu programi calistir.",
+            "OGUZBABAPRIVATE", MB_ICONINFORMATION);
+        return 0;
+    }
 
     uintptr_t client_base = 0;
-    while (!client_base) {
+    for (int i = 0; i < 20 && !client_base; ++i) {
         client_base = proc.module_base(reinterpret_cast<const wchar_t*>(L"client.dll"));
-        if (!client_base) {
-            printf("  \033[90m[~] module not loaded yet...\033[0m\n");
+        if (!client_base)
             std::this_thread::sleep_for(std::chrono::seconds(1));
-        }
     }
-
-    if (!proc.validate_module(client_base, 50 * 1024 * 1024)) {
-        printf("  \033[91m[!] PE validation failed.\033[0m\n");
-        MessageBoxA(nullptr, "Module PE validation failed.\nRe-dump offsets for your build.",
-                    "Error", MB_ICONERROR);
+    if (!client_base || !proc.validate_module(client_base, 50 * 1024 * 1024)) {
+        MessageBoxA(nullptr,
+            "CS2 modulleri yuklenemedi.\nAna menuye veya oyuna gir, tekrar dene.",
+            "OGUZBABAPRIVATE", MB_ICONERROR);
         return 1;
     }
-    printf("  \033[92m[+] base = 0x%llX\033[0m\n",
-           static_cast<unsigned long long>(client_base));
 
     HWND cs2_hwnd = nullptr;
-    while (!cs2_hwnd) {
+    for (int i = 0; i < 20 && !cs2_hwnd; ++i) {
         cs2_hwnd = FindWindowA(s_sdl_class.get(), s_cs2_title.get());
         if (!cs2_hwnd) cs2_hwnd = FindWindowA(nullptr, s_cs2_title.get());
         if (!cs2_hwnd)
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
-    printf("  \033[92m[+] window found\033[0m\n");
+    if (!cs2_hwnd) {
+        MessageBoxA(nullptr, "CS2 penceresi bulunamadi.", "OGUZBABAPRIVATE", MB_ICONERROR);
+        return 1;
+    }
+
+    // Check if CS2 is likely in fullscreen exclusive mode — overlay won't appear in that mode
+    {
+        RECT wr{};
+        GetWindowRect(cs2_hwnd, &wr);
+        HMONITOR mon = MonitorFromWindow(cs2_hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{ sizeof(mi) };
+        GetMonitorInfoW(mon, &mi);
+        bool covers_full = (wr.left == mi.rcMonitor.left && wr.top == mi.rcMonitor.top &&
+                            wr.right == mi.rcMonitor.right && wr.bottom == mi.rcMonitor.bottom);
+        LONG style = GetWindowLongW(cs2_hwnd, GWL_STYLE);
+        bool no_title = !(style & WS_CAPTION);
+        if (covers_full && no_title) {
+            // Likely fullscreen exclusive — warn user
+            int r = MessageBoxA(nullptr,
+                "CS2 tam ekran modunda gorunuyor!\n\n"
+                "Overlay calismasi icin CS2'yi\n"
+                "BORDERSIZ PENCERELI moduna al:\n\n"
+                "CS2 Ayarlar > Video > Ekran Modu >\n"
+                "Bordersiz Pencereli\n\n"
+                "Degistirdikten sonra Tamam'a bas.",
+                "OGUZBABAPRIVATE - UYARI",
+                MB_OKCANCEL | MB_ICONWARNING);
+            if (r == IDCANCEL) return 0;
+        }
+    }
 
     Overlay overlay;
     if (!overlay.create(cs2_hwnd, hinstance)) {
-        MessageBoxA(nullptr, "Overlay creation failed.", "Error", MB_ICONERROR);
+        MessageBoxA(nullptr,
+            "Overlay olusturulamadi!\n\n"
+            "CS2'yi Bordersiz Pencereli moduna al ve\n"
+            "programi Yonetici olarak calistir.",
+            "OGUZBABAPRIVATE", MB_ICONERROR);
         return 1;
     }
 
     bypass::cloak_window(overlay.hwnd());
-
-    printf("  \033[92m[+] Active  |  INSERT = menu  |  RMB = aimbot  |  config loaded\033[0m\n\n");
-
     run(proc, client_base, overlay);
     return 0;
 }
