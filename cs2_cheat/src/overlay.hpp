@@ -33,6 +33,7 @@ public:
     [[nodiscard]] float              height()  const { return static_cast<float>(height_); }
     [[nodiscard]] bool               valid()   const { return hwnd_ && device_; }
     [[nodiscard]] HWND               hwnd()    const { return hwnd_; }
+    [[nodiscard]] HWND               target()  const { return target_; }
     [[nodiscard]] ID3D11Device*      device()  const { return device_; }
     [[nodiscard]] ID3D11DeviceContext* ctx()   const { return ctx_; }
 

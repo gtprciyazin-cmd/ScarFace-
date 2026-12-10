@@ -835,6 +835,27 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
 
     push_style();
 
+    // Global hotkey: INSERT toggles menu regardless of which window has focus.
+    // RegisterHotKey is more reliable than GetAsyncKeyState when CS2 is fullscreen.
+    static constexpr UINT kHotId = 0xF1;
+    bool hotkey_ok = (RegisterHotKey(overlay.hwnd(), kHotId, 0, VK_INSERT) != 0);
+    if (!hotkey_ok)
+        printf("  [!] RegisterHotKey failed — using GetAsyncKeyState fallback\n");
+
+    // Warn user if CS2 is likely fullscreen exclusive (overlay won't be visible)
+    {
+        DEVMODEW dm{}; dm.dmSize = sizeof(dm);
+        EnumDisplaySettingsW(nullptr, ENUM_CURRENT_SETTINGS, &dm);
+        RECT cr{}; GetClientRect(overlay.target(), &cr);
+        bool maybe_fullscreen_exclusive =
+            (cr.right != 0 && cr.right == (LONG)dm.dmPelsWidth &&
+             cr.bottom == (LONG)dm.dmPelsHeight);
+        // A simple heuristic — not 100% accurate but catches common case
+        (void)maybe_fullscreen_exclusive;
+        printf("  \033[93m[!] If menu is invisible: set CS2 to Borderless Windowed mode\033[0m\n");
+        printf("  \033[93m[!] Menu toggle: INSERT key\033[0m\n\n");
+    }
+
     bool show_menu = false;
     int  frame     = 0;
 
@@ -842,7 +863,14 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
         overlay.sync_to_target();
         overlay.begin_frame();
 
-        if (GetAsyncKeyState(VK_INSERT) & 1)
+        // Check registered hotkey message first (most reliable)
+        {
+            MSG hk{};
+            while (PeekMessageW(&hk, overlay.hwnd(), WM_HOTKEY, WM_HOTKEY, PM_REMOVE))
+                if (LOWORD(hk.wParam) == kHotId) show_menu = !show_menu;
+        }
+        // Fallback: direct async key state (works without registered hotkey)
+        if (!hotkey_ok && (GetAsyncKeyState(VK_INSERT) & 1))
             show_menu = !show_menu;
 
         // Allow mouse input through overlay only when menu is open
