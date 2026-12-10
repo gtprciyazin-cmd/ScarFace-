@@ -4,7 +4,9 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <unordered_map>
 
+// ---- memory helpers ----
 static QAngle read_view_angles(const Process& proc, uintptr_t client_base) {
     return proc.read<QAngle>(client_base + cfg::rva::dwViewAngles);
 }
@@ -17,6 +19,42 @@ static QAngle read_aim_punch(const Process& proc, uintptr_t pawn_ptr) {
     return proc.read<QAngle>(punch_svc + cfg::aim_punch::m_predictableBaseAngle);
 }
 
+// ---- adaptive ease-out smooth ----
+// Faster initial acquisition, slower fine-tuning (more natural than linear lerp).
+// Adaptive: reduces smooth factor when far from target so crosshair catches up faster.
+static QAngle smooth_eased(const QAngle& from, const QAngle& to,
+                            float smooth, float dist_deg) {
+    // Compress smooth by distance: when dist > 5°, use 40% of smooth value
+    float adaptive = smooth * std::max(0.35f, std::min(1.f, dist_deg / 4.f));
+    // Exponential decay: more natural than 1/N linear
+    float t = 1.f - std::exp(-1.f / std::max(adaptive, 0.5f));
+    return {
+        from.pitch + normalize_angle(to.pitch - from.pitch) * t,
+        from.yaw   + normalize_angle(to.yaw   - from.yaw)   * t,
+        0.f
+    };
+}
+
+// ---- multi-bone fallback ----
+// Tries preferred bone, then falls back through a priority chain.
+// Returns world position of the best available bone.
+static Vec3 get_bone_pos(const PlayerData& p, int preferred) {
+    // Priority: preferred → head(6) → neck(5) → spine upper(4) → head_pos
+    const int chain[] = { preferred, 6, 5, 4 };
+    for (int b : chain) {
+        if (p.bones_valid && b >= 0 && b < 32
+            && p.bones[b].is_finite() && !p.bones[b].is_zero())
+            return p.bones[b];
+    }
+    return p.head_pos;
+}
+
+// ---- per-frame state (velocity map + target lock) ----
+static std::unordered_map<uintptr_t, Vec3> s_vel_map;  // pawn_ptr -> prev position
+static uintptr_t s_lock_pawn   = 0;
+static int       s_lock_frames = 0;
+
+// ============================================================
 void aimbot_tick(const Process& proc,
                  uintptr_t client_base,
                  uintptr_t local_pawn_ptr,
@@ -25,6 +63,7 @@ void aimbot_tick(const Process& proc,
                  AimbotSettings& s,
                  AimbotState& state)
 {
+    // Restore silently-written angles one frame later
     if (state.restore_pending) {
         write_view_angles(proc, client_base, state.saved_angles);
         state.restore_pending = false;
@@ -32,26 +71,41 @@ void aimbot_tick(const Process& proc,
 
     if (!s.enabled) return;
 
+    // Key / window check
     bool key_held;
     if (s.always_on) {
         key_held = true;
     } else {
         key_held = (GetAsyncKeyState(s.key) & 0x8000) != 0;
-        HWND fg = GetForegroundWindow();
-        if (!fg) return;
-        {
-            static constexpr auto s_sdl = XS("SDL_app");
-            static constexpr auto s_cs2 = XS("Counter-Strike");
-            char wname[64]{};
-            GetClassNameA(fg, wname, sizeof(wname));
-            if (!strstr(wname, s_sdl.get()) && !strstr(wname, s_cs2.get()))
-                key_held = false;
+        if (key_held) {
+            HWND fg = GetForegroundWindow();
+            if (fg) {
+                static constexpr auto s_sdl = XS("SDL_app");
+                static constexpr auto s_cs2 = XS("Counter-Strike");
+                char wname[64]{};
+                GetClassNameA(fg, wname, sizeof(wname));
+                if (!strstr(wname, s_sdl.get()) && !strstr(wname, s_cs2.get()))
+                    key_held = false;
+            }
         }
     }
 
-    if (!key_held) { state.active = false; return; }
+    if (!key_held) {
+        state.active = false;
+        s_lock_pawn   = 0;
+        s_lock_frames = 0;
+        return;
+    }
     if (!local_pawn_ptr) return;
 
+    // Humanize: skip ~6% of frames at random to avoid constant-rate detection
+    static std::mt19937 rng{ std::random_device{}() };
+    if (s.humanize) {
+        std::uniform_int_distribution<int> skip(0, 15);
+        if (skip(rng) == 0) return;
+    }
+
+    // Local eye position
     Vec3 local_head{};
     {
         Vec3 origin = proc.read<Vec3>(local_pawn_ptr + cfg::pawn::m_vOldOrigin);
@@ -64,70 +118,97 @@ void aimbot_tick(const Process& proc,
     QAngle punch{};
     if (s.rcs) punch = read_aim_punch(proc, local_pawn_ptr);
 
-    // Humanization RNG — unique per process run
-    static std::mt19937 rng{ std::random_device{}() };
-
-    // Frame-skip bypass: skip ~6% of frames randomly to avoid constant-rate detection
-    if (s.humanize) {
-        std::uniform_int_distribution<int> skip_dist(0, 15);
-        if (skip_dist(rng) == 0) return;
-    }
-
-    const PlayerData* best = nullptr;
-    float best_d = std::numeric_limits<float>::max();
+    // ---- Target selection ----
+    const PlayerData* best   = nullptr;
+    float             best_d = std::numeric_limits<float>::max();
 
     for (const PlayerData& p : players) {
         if (!p.valid()) continue;
         if (p.team == local_team) continue;
 
-        Vec3 target_pos = p.head_pos;
-        if (p.bones_valid && p.bones[s.bone].is_finite() && !p.bones[s.bone].is_zero())
-            target_pos = p.bones[s.bone];
+        // Get predicted position
+        Vec3 raw_pos  = get_bone_pos(p, s.bone);
+        Vec3 pred_pos = raw_pos;
+        if (s.prediction > 0.f) {
+            auto it = s_vel_map.find(p.pawn_ptr);
+            if (it != s_vel_map.end())
+                pred_pos = raw_pos + (raw_pos - it->second) * s.prediction;
+        }
 
-        QAngle angle_to = calc_angle(local_head, target_pos);
-        float dist = angle_distance(current, angle_to);
-        if (dist < s.fov && dist < best_d) {
+        float dist = angle_distance(current, calc_angle(local_head, pred_pos));
+
+        // Hysteresis: bias FOV check toward currently locked target
+        float check_d = (p.pawn_ptr == s_lock_pawn && s_lock_frames > 0)
+                        ? dist * 0.7f : dist;
+
+        if (check_d < s.fov && dist < best_d) {
             best_d = dist;
-            best = &p;
+            best   = &p;
         }
     }
 
-    if (!best) { state.active = false; return; }
+    if (!best) {
+        state.active  = false;
+        s_lock_pawn   = 0;
+        s_lock_frames = 0;
+        return;
+    }
 
-    Vec3 target_pos = best->head_pos;
-    if (best->bones_valid && best->bones[s.bone].is_finite() && !best->bones[s.bone].is_zero())
-        target_pos = best->bones[s.bone];
+    // Update lock
+    if (best->pawn_ptr != s_lock_pawn) {
+        s_lock_pawn   = best->pawn_ptr;
+        s_lock_frames = 14; // ~230ms at 60fps
+    } else if (s_lock_frames > 0) {
+        --s_lock_frames;
+    }
 
-    QAngle ideal = calc_angle(local_head, target_pos);
+    // Final target position with prediction
+    Vec3 raw_pos  = get_bone_pos(*best, s.bone);
+    Vec3 pred_pos = raw_pos;
+    if (s.prediction > 0.f) {
+        auto it = s_vel_map.find(best->pawn_ptr);
+        if (it != s_vel_map.end())
+            pred_pos = raw_pos + (raw_pos - it->second) * s.prediction;
+    }
 
+    // Store raw position for next frame's velocity calculation
+    s_vel_map[best->pawn_ptr] = raw_pos;
+    if (s_vel_map.size() > 32) s_vel_map.clear(); // prune stale entries
+
+    // Compute ideal angle
+    QAngle ideal = calc_angle(local_head, pred_pos);
+
+    // Recoil compensation (aim-punch * 2 counteracts server-side offset)
     if (s.rcs) {
         ideal.pitch += punch.pitch * 2.f;
         ideal.yaw   += punch.yaw   * 2.f;
         ideal = normalize_angles(ideal);
     }
 
+    // ---- Apply aim ----
     if (s.silent) {
+        // Silent aim: write ideal this frame, restore next frame
         if (s.humanize) {
-            // Tiny residual jitter on silent so angles are never byte-identical
-            std::uniform_real_distribution<float> jitter(-0.035f, 0.035f);
-            ideal.pitch += jitter(rng);
-            ideal.yaw   += jitter(rng);
+            std::uniform_real_distribution<float> j(-0.035f, 0.035f);
+            ideal.pitch += j(rng);
+            ideal.yaw   += j(rng);
             ideal = normalize_angles(ideal);
         }
         state.saved_angles    = current;
         state.restore_pending = true;
         write_view_angles(proc, client_base, ideal);
     } else {
-        QAngle smoothed = smooth_angle(current, ideal, s.smooth);
+        float dist_to_ideal = angle_distance(current, ideal);
+        QAngle smoothed = smooth_eased(current, ideal, s.smooth, dist_to_ideal);
         smoothed = normalize_angles(smoothed);
 
         if (s.humanize) {
-            // Jitter proportional to remaining angular distance (less jitter when nearly on target)
+            // Jitter proportional to remaining distance — zero at exact center
             float remaining = angle_distance(smoothed, ideal);
-            float scale = std::min(0.14f, remaining * 0.028f);
-            std::uniform_real_distribution<float> jitter(-scale, scale);
-            smoothed.pitch += jitter(rng);
-            smoothed.yaw   += jitter(rng);
+            float scale     = std::min(0.14f, remaining * 0.028f);
+            std::uniform_real_distribution<float> j(-scale, scale);
+            smoothed.pitch += j(rng);
+            smoothed.yaw   += j(rng);
             smoothed = normalize_angles(smoothed);
         }
 

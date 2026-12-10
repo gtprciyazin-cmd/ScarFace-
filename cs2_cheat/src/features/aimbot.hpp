@@ -10,9 +10,10 @@ struct AimbotSettings {
     bool  rcs        = true;     // subtract aim punch * 2
     bool  always_on  = false;    // bypass key: aim without holding key
     bool  fov_circle = true;     // draw FOV ring on screen
-    bool  humanize   = true;     // add jitter to avoid perfect tracking
+    bool  humanize   = true;     // jitter + frame-skip anti-detection
     float fov        = 5.0f;     // max crosshair distance (degrees)
-    float smooth     = 8.0f;     // higher = slower / smoother
+    float smooth     = 8.0f;     // higher = slower / smoother (adaptive ease-out)
+    float prediction = 0.5f;     // velocity prediction strength (0=off, 2=aggressive)
     int   bone       = 6;        // target bone index (default: head = 6)
     int   key        = VK_RBUTTON;
 };

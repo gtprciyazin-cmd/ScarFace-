@@ -31,8 +31,8 @@ inline void save(const EspSettings& e, const AimbotSettings& a) {
     fprintf(f, "[aim]\n");
     fprintf(f, "enabled=%d\nsilent=%d\nrcs=%d\nalways_on=%d\nfov_circle=%d\nhumanize=%d\n",
             a.enabled, a.silent, a.rcs, a.always_on, a.fov_circle, a.humanize);
-    fprintf(f, "fov=%.2f\nsmooth=%.2f\nbone=%d\nkey=%d\n",
-            a.fov, a.smooth, a.bone, a.key);
+    fprintf(f, "fov=%.2f\nsmooth=%.2f\nprediction=%.2f\nbone=%d\nkey=%d\n",
+            a.fov, a.smooth, a.prediction, a.bone, a.key);
 
     fclose(f);
     printf("  \033[92m[cfg] Saved -> %s\033[0m\n", kPath);
@@ -79,6 +79,7 @@ inline void load(EspSettings& e, AimbotSettings& a) {
             else if (!strcmp(key, "humanize"))   a.humanize   = iv();
             else if (!strcmp(key, "fov"))        a.fov        = fv();
             else if (!strcmp(key, "smooth"))     a.smooth     = fv();
+            else if (!strcmp(key, "prediction")) a.prediction = fv();
             else if (!strcmp(key, "bone"))       a.bone       = iv();
             else if (!strcmp(key, "key"))        a.key        = iv();
         }

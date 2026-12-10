@@ -436,8 +436,9 @@ static void draw_menu(EspSettings& esp, AimbotSettings& aim,
         }
 
         cs_header("SETTINGS");
-        prop_slider_f("FOV (degrees)", &aim.fov,    0.5f, 30.f, "%.1f");
-        prop_slider_f("Smooth",        &aim.smooth, 1.0f, 25.f, "%.1f");
+        prop_slider_f("FOV (degrees)", &aim.fov,        0.5f, 30.f, "%.1f");
+        prop_slider_f("Smooth",        &aim.smooth,     1.0f, 25.f, "%.1f");
+        prop_slider_f("Prediction",    &aim.prediction, 0.0f,  3.f, "%.2f");
     }
 
     // ==================== PAGE 2: CONFIGS ====================
