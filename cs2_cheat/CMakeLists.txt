@@ -36,6 +36,13 @@ target_compile_definitions(imgui PUBLIC
     IMGUI_IMPL_WIN32_DISABLE_GAMEPAD
 )
 
+# ImGui must use the same CRT as cs2_cheat (static MT)
+if(MSVC)
+    set_target_properties(imgui PROPERTIES
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+    )
+endif()
+
 # ---- cs2_cheat executable ----
 add_executable(cs2_cheat WIN32
     src/main.cpp
