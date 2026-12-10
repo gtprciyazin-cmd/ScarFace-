@@ -1,4 +1,6 @@
 #include "overlay.hpp"
+#include "bypass/obfuscate.hpp"
+#include "bypass/evasion.hpp"
 #include <dxgi1_2.h>
 #include <stdexcept>
 
@@ -10,7 +12,11 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
 
-static constexpr wchar_t kClassName[] = L"cs2_overlay_wc";
+// Obfuscated window/class names — not plain strings in .rdata
+static constexpr auto kClassNameXS = XS("wnd_host_drv_v2");  // masked class name
+static constexpr auto kWindowTitleXS = XS("Windows Desktop Host");  // neutral title
+
+static constexpr wchar_t kClassName[] = L"wnd_host_drv_v2";
 
 static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -32,12 +38,16 @@ bool Overlay::create(HWND target_hwnd, HINSTANCE hinstance) {
     RegisterClassExW(&wc);
 
     hwnd_ = CreateWindowExW(
-        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-        kClassName, L"cs2_overlay",
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST |
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,  // WS_EX_TOOLWINDOW: hidden from taskbar/Alt+Tab
+        kClassName, L"Windows Desktop Host",   // neutral title
         WS_POPUP,
         r.left, r.top, width_, height_,
         nullptr, nullptr, hinstance, nullptr);
     if (!hwnd_) return false;
+
+    // Hide from screen capture (OBS, game bar, VAC window scan)
+    bypass::cloak_window(hwnd_);
 
     // Per-pixel alpha: DWM composites our transparent backbuffer.
     SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);

@@ -1,5 +1,6 @@
 #include "aimbot.hpp"
 #include "../config.hpp"
+#include "../bypass/obfuscate.hpp"
 #include <cmath>
 #include <limits>
 
@@ -38,10 +39,11 @@ void aimbot_tick(const Process& proc,
     HWND fg = GetForegroundWindow();
     if (!fg) return;
     {
+        static constexpr auto s_sdl  = XS("SDL_app");
+        static constexpr auto s_cs2  = XS("Counter-Strike");
         char wname[64]{};
         GetClassNameA(fg, wname, sizeof(wname));
-        // CS2 uses SDL_app as window class
-        if (strstr(wname, "SDL_app") == nullptr && strstr(wname, "Counter-Strike") == nullptr)
+        if (strstr(wname, s_sdl.get()) == nullptr && strstr(wname, s_cs2.get()) == nullptr)
             key_held = false;
     }
 

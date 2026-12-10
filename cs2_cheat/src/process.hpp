@@ -2,11 +2,13 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <TlHelp32.h>
+#include <winternl.h>
 #include <string>
 #include <cstdint>
 #include <optional>
+#include "bypass/syscall.hpp"
 
-// Wraps a handle to cs2.exe and provides typed RPM/WPM.
+// Wraps a handle to cs2.exe and provides typed RPM/WPM via direct syscalls.
 // All reads return a default-constructed T on failure; call valid() before trusting results.
 class Process {
 public:
@@ -17,6 +19,7 @@ public:
     Process& operator=(const Process&) = delete;
 
     // Attach to process by name. Returns true on success.
+    // Uses NtOpenProcess via direct syscall stub (bypasses API hooks).
     bool attach(const wchar_t* process_name);
 
     void close();
@@ -33,7 +36,13 @@ public:
     [[nodiscard]] T read(uintptr_t addr) const {
         T value{};
         if (!valid() || !addr) return value;
-        ReadProcessMemory(handle_, reinterpret_cast<LPCVOID>(addr), &value, sizeof(T), nullptr);
+        auto& sc = bypass::stubs();
+        if (sc.ok) {
+            sc.NtReadVirtualMemory(handle_,
+                reinterpret_cast<PVOID>(addr), &value, sizeof(T), nullptr);
+        } else {
+            ReadProcessMemory(handle_, reinterpret_cast<LPCVOID>(addr), &value, sizeof(T), nullptr);
+        }
         return value;
     }
 
@@ -43,6 +52,14 @@ public:
     template<typename T>
     bool write(uintptr_t addr, const T& value) const {
         if (!valid() || !addr) return false;
+        auto& sc = bypass::stubs();
+        if (sc.ok) {
+            SIZE_T written{};
+            NTSTATUS st = sc.NtWriteVirtualMemory(handle_,
+                reinterpret_cast<PVOID>(addr),
+                const_cast<T*>(&value), sizeof(T), &written);
+            return st >= 0 && written == sizeof(T);
+        }
         SIZE_T written{};
         return WriteProcessMemory(handle_, reinterpret_cast<LPVOID>(addr), &value, sizeof(T), &written)
             && written == sizeof(T);

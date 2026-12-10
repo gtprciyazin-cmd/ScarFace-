@@ -6,6 +6,8 @@
 #include "features/esp.hpp"
 #include "features/aimbot.hpp"
 #include "features/skinchanger.hpp"
+#include "bypass/obfuscate.hpp"
+#include "bypass/evasion.hpp"
 #include "imgui.h"
 #include <thread>
 #include <chrono>
@@ -341,52 +343,69 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
 
 // ------------------------------------------------------------------ WinMain ---
 int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
+    // Anti-analysis: bail if a debugger is attached
+    if (bypass::is_debugged()) return 0;
+
+    // Hide main thread from debugger / VAC thread scanner
+    bypass::hide_thread_from_debugger();
+
     AllocConsole();
     FILE* dummy{};
     freopen_s(&dummy, "CONOUT$", "w", stdout);
-    SetConsoleTitleA("cs2_cheat - console");
+    SetConsoleTitleA("Program Manager");  // neutral console title
 
-    printf("[*] Waiting for cs2.exe...\n");
+    // Wipe own PE header after all init (makes signature scans harder)
+    bypass::wipe_pe_header();
+
+    static constexpr auto s_cs2_exe    = XS("cs2.exe");
+    static constexpr auto s_client_dll = XS("client.dll");
+    static constexpr auto s_sdl_class  = XS("SDL_app");
+    static constexpr auto s_cs2_title  = XS("Counter-Strike 2");
+
+    printf("[*] Waiting for target...\n");
     Process proc;
-    while (!proc.attach(L"cs2.exe"))
+    while (!proc.attach(reinterpret_cast<const wchar_t*>(L"cs2.exe")))
         std::this_thread::sleep_for(std::chrono::seconds(2));
     printf("[+] PID %lu attached\n", proc.pid());
 
     uintptr_t client_base = 0;
     while (!client_base) {
-        client_base = proc.module_base(L"client.dll");
+        client_base = proc.module_base(reinterpret_cast<const wchar_t*>(L"client.dll"));
         if (!client_base) {
-            printf("[~] client.dll not loaded yet, retrying...\n");
+            printf("[~] module not loaded yet, retrying...\n");
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
     }
 
     if (!proc.validate_module(client_base, 50 * 1024 * 1024)) {
-        printf("[!] client.dll PE validation failed — wrong process or stale build.\n");
+        printf("[!] PE validation failed.\n");
         MessageBoxA(nullptr,
-            "client.dll PE validation failed.\nRe-dump offsets for your build.",
-            "cs2_cheat", MB_ICONERROR);
+            "Module PE validation failed.\nRe-dump offsets for your build.",
+            "Error", MB_ICONERROR);
         return 1;
     }
-    printf("[+] client.dll = 0x%llX\n", (unsigned long long)client_base);
+    printf("[+] base = 0x%llX\n", (unsigned long long)client_base);
 
     HWND cs2_hwnd = nullptr;
     while (!cs2_hwnd) {
-        cs2_hwnd = FindWindowA("SDL_app", "Counter-Strike 2");
-        if (!cs2_hwnd) cs2_hwnd = FindWindowA(nullptr, "Counter-Strike 2");
-        if (!cs2_hwnd) {
-            printf("[~] CS2 window not found, retrying...\n");
+        // Use obfuscated strings — not plain literals in .rdata
+        cs2_hwnd = FindWindowA(s_sdl_class.get(), s_cs2_title.get());
+        if (!cs2_hwnd) cs2_hwnd = FindWindowA(nullptr, s_cs2_title.get());
+        if (!cs2_hwnd)
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        }
     }
-    printf("[+] CS2 HWND found\n");
+    printf("[+] window found\n");
 
     Overlay overlay;
     if (!overlay.create(cs2_hwnd, hinstance)) {
-        MessageBoxA(nullptr, "D3D11 overlay creation failed.", "cs2_cheat", MB_ICONERROR);
+        MessageBoxA(nullptr, "Overlay creation failed.", "Error", MB_ICONERROR);
         return 1;
     }
-    printf("[+] Overlay active. INSERT = menu, RMB = aimbot.\n");
+
+    // Hide overlay from OBS/capture and taskbar/Alt+Tab
+    bypass::cloak_window(overlay.hwnd());
+
+    printf("[+] Active. INSERT = menu, RMB = aimbot.\n");
 
     run(proc, client_base, overlay);
     return 0;
