@@ -29,9 +29,10 @@ public:
     void begin_frame();
     void end_frame();
 
-    [[nodiscard]] float width()  const { return static_cast<float>(width_);  }
-    [[nodiscard]] float height() const { return static_cast<float>(height_); }
-    [[nodiscard]] bool  valid()  const { return hwnd_ && device_; }
+    [[nodiscard]] float  width()  const { return static_cast<float>(width_);  }
+    [[nodiscard]] float  height() const { return static_cast<float>(height_); }
+    [[nodiscard]] bool   valid()  const { return hwnd_ && device_; }
+    [[nodiscard]] HWND   hwnd()   const { return hwnd_; }
 
 private:
     bool create_device();
