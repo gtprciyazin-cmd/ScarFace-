@@ -341,6 +341,78 @@ static void run(Process& proc, uintptr_t client_base, Overlay& overlay) {
     }
 }
 
+// ------------------------------------------------------------------ loader splash ---
+static void show_loader() {
+    HANDLE hcon = GetStdHandle(STD_OUTPUT_HANDLE);
+
+    // Enable ANSI escape codes on Windows 10+
+    DWORD con_mode{};
+    GetConsoleMode(hcon, &con_mode);
+    SetConsoleMode(hcon, con_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+
+    // Resize console: 130 cols × 45 rows
+    COORD buf_size{ 130, 45 };
+    SetConsoleScreenBufferSize(hcon, buf_size);
+    SMALL_RECT win_rect{ 0, 0, 129, 44 };
+    SetConsoleWindowInfo(hcon, TRUE, &win_rect);
+
+    // Clear screen
+    printf("\033[2J\033[H");
+
+    // ASCII art for O G U Z B A B A 0 6  — each letter: 7 rows × 6 chars
+    static const char* art[10][7] = {
+        // O
+        {" $$$$ ","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
+        // G
+        {" $$$$ ","$$    ","$$    ","$$ $$$","$$  $$","$$  $$"," $$$$$"},
+        // U
+        {"$$  $$","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
+        // Z
+        {"$$$$$$","    $$","   $$ ","  $$  "," $$   ","$$    ","$$$$$$"},
+        // B
+        {"$$$$$ ","$$  $$","$$  $$","$$$$$ ","$$  $$","$$  $$","$$$$$ "},
+        // A
+        {" $$$  ","$$  $$","$$  $$","$$$$$$","$$  $$","$$  $$","$$  $$"},
+        // B
+        {"$$$$$ ","$$  $$","$$  $$","$$$$$ ","$$  $$","$$  $$","$$$$$ "},
+        // A
+        {" $$$  ","$$  $$","$$  $$","$$$$$$","$$  $$","$$  $$","$$  $$"},
+        // 0
+        {" $$$$ ","$$  $$","$$  $$","$$  $$","$$  $$","$$  $$"," $$$$ "},
+        // 6
+        {" $$$$ ","$$    ","$$    ","$$$$$ ","$$  $$","$$  $$"," $$$$ "},
+    };
+
+    printf("\n\n");
+    for (int row = 0; row < 7; ++row) {
+        printf("  ");
+        for (int ch = 0; ch < 10; ++ch)
+            printf("\033[92m%s\033[0m ", art[ch][row]);
+        printf("\n");
+    }
+
+    printf("\n");
+    printf("  \033[90m%s\033[0m\n",
+           "======================================================================");
+    printf("\n");
+    printf("  \033[93m                   >> SHIFT+F1 TO INJECT <<\033[0m\n");
+    printf("\n");
+    printf("  \033[90m%s\033[0m\n",
+           "======================================================================");
+    printf("\n\n");
+    printf("  \033[90mWaiting...\033[0m\n");
+
+    // Block until SHIFT+F1
+    while (true) {
+        if ((GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_F1) & 0x8000)) {
+            printf("\n  \033[92m[+] Injecting...\033[0m\n\n");
+            Sleep(800);
+            break;
+        }
+        Sleep(50);
+    }
+}
+
 // ------------------------------------------------------------------ WinMain ---
 int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     // Anti-analysis: bail if a debugger is attached
@@ -352,7 +424,10 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     AllocConsole();
     FILE* dummy{};
     freopen_s(&dummy, "CONOUT$", "w", stdout);
-    SetConsoleTitleA("Program Manager");  // neutral console title
+    SetConsoleTitleA("Program Manager");
+
+    // Show splash screen and wait for SHIFT+F1 to inject
+    show_loader();
 
     // Wipe own PE header after all init (makes signature scans harder)
     bypass::wipe_pe_header();
@@ -362,29 +437,29 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     static constexpr auto s_sdl_class  = XS("SDL_app");
     static constexpr auto s_cs2_title  = XS("Counter-Strike 2");
 
-    printf("[*] Waiting for target...\n");
+    printf("  \033[90m[*] Waiting for target...\033[0m\n");
     Process proc;
     while (!proc.attach(reinterpret_cast<const wchar_t*>(L"cs2.exe")))
         std::this_thread::sleep_for(std::chrono::seconds(2));
-    printf("[+] PID %lu attached\n", proc.pid());
+    printf("  \033[92m[+] PID %lu attached\033[0m\n", proc.pid());
 
     uintptr_t client_base = 0;
     while (!client_base) {
         client_base = proc.module_base(reinterpret_cast<const wchar_t*>(L"client.dll"));
         if (!client_base) {
-            printf("[~] module not loaded yet, retrying...\n");
+            printf("  \033[90m[~] module not loaded yet...\033[0m\n");
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
     }
 
     if (!proc.validate_module(client_base, 50 * 1024 * 1024)) {
-        printf("[!] PE validation failed.\n");
+        printf("  \033[91m[!] PE validation failed.\033[0m\n");
         MessageBoxA(nullptr,
             "Module PE validation failed.\nRe-dump offsets for your build.",
             "Error", MB_ICONERROR);
         return 1;
     }
-    printf("[+] base = 0x%llX\n", (unsigned long long)client_base);
+    printf("  \033[92m[+] base = 0x%llX\033[0m\n", (unsigned long long)client_base);
 
     HWND cs2_hwnd = nullptr;
     while (!cs2_hwnd) {
@@ -394,7 +469,7 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
         if (!cs2_hwnd)
             std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
-    printf("[+] window found\n");
+    printf("  \033[92m[+] window found\033[0m\n");
 
     Overlay overlay;
     if (!overlay.create(cs2_hwnd, hinstance)) {
@@ -405,7 +480,7 @@ int WINAPI WinMain(HINSTANCE hinstance, HINSTANCE, LPSTR, int) {
     // Hide overlay from OBS/capture and taskbar/Alt+Tab
     bypass::cloak_window(overlay.hwnd());
 
-    printf("[+] Active. INSERT = menu, RMB = aimbot.\n");
+    printf("  \033[92m[+] Active  |  INSERT = menu  |  RMB = aimbot\033[0m\n\n");
 
     run(proc, client_base, overlay);
     return 0;
