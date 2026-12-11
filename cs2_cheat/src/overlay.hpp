@@ -2,7 +2,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
 #include <string>
 
 // DX11 transparent overlay window.
@@ -48,7 +47,7 @@ private:
 
     ID3D11Device*           device_{};
     ID3D11DeviceContext*    ctx_{};
-    IDXGISwapChain1*        swap_chain_{};
+    IDXGISwapChain*         swap_chain_{};
     ID3D11RenderTargetView* rtv_{};
     ID3D11BlendState*       blend_state_{};
 };

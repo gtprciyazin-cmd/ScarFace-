@@ -1,7 +1,7 @@
 #include "overlay.hpp"
 #include "bypass/obfuscate.hpp"
 #include "bypass/evasion.hpp"
-#include <dxgi1_2.h>
+#include <d3d11.h>
 #include <stdexcept>
 
 // ImGui headers
@@ -13,10 +13,13 @@
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "ole32.lib")
 
-// Obfuscated window/class names — not plain strings in .rdata
-static constexpr auto kClassNameXS = XS("wnd_host_drv_v2");  // masked class name
-static constexpr auto kWindowTitleXS = XS("Windows Desktop Host");  // neutral title
+// LWA_COLORKEY: pixels rendered as this exact color become transparent.
+// Using magenta #FF00FF — game/menu UI should never produce this.
+static constexpr COLORREF kColorKey = RGB(255, 0, 255);
+// D3D clears to [R,G,B,A] in 0-1 range. Magenta = {1,0,1,1}.
+static constexpr float kClearColor[4]{ 1.f, 0.f, 1.f, 1.f };
 
+// Obfuscated window/class names
 static constexpr wchar_t kClassName[] = L"wnd_host_drv_v2";
 
 static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -34,28 +37,32 @@ bool Overlay::create(HWND target_hwnd, HINSTANCE hinstance) {
     width_  = r.right  - r.left;
     height_ = r.bottom - r.top;
 
-    WNDCLASSEXW wc{ .cbSize = sizeof(wc), .lpfnWndProc = overlay_wndproc,
-                    .hInstance = hinstance, .lpszClassName = kClassName };
+    WNDCLASSEXW wc{};
+    wc.cbSize        = sizeof(wc);
+    wc.lpfnWndProc   = overlay_wndproc;
+    wc.hInstance     = hinstance;
+    wc.lpszClassName = kClassName;
     RegisterClassExW(&wc);
 
     hwnd_ = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST |
-        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,  // WS_EX_TOOLWINDOW: hidden from taskbar/Alt+Tab
-        kClassName, L"Windows Desktop Host",   // neutral title
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        kClassName, L"Windows Desktop Host",
         WS_POPUP,
         r.left, r.top, width_, height_,
         nullptr, nullptr, hinstance, nullptr);
     if (!hwnd_) return false;
 
-    // Hide from screen capture (OBS, game bar, VAC window scan)
-    bypass::cloak_window(hwnd_);
+    // LWA_COLORKEY: magenta pixels are fully transparent.
+    // No DXGI_ALPHA_MODE_PREMULTIPLIED needed — simpler and works on all GPUs.
+    SetLayeredWindowAttributes(hwnd_, kColorKey, 0, LWA_COLORKEY);
 
-    // Per-pixel alpha: DWM composites our transparent backbuffer.
-    SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
+    // Hide from screen capture
+    bypass::cloak_window(hwnd_);
 
     if (!create_device()) { destroy(); return false; }
 
-    ShowWindow(hwnd_, SW_SHOW);
+    ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
     UpdateWindow(hwnd_);
 
     IMGUI_CHECKVERSION();
@@ -69,41 +76,55 @@ bool Overlay::create(HWND target_hwnd, HINSTANCE hinstance) {
 }
 
 bool Overlay::create_device() {
-    DXGI_SWAP_CHAIN_DESC1 sd{};
-    sd.Width       = static_cast<UINT>(width_);
-    sd.Height      = static_cast<UINT>(height_);
-    sd.Format      = DXGI_FORMAT_B8G8R8A8_UNORM;
-    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.BufferCount = 2;
-    sd.SampleDesc.Count = 1;
-    sd.SwapEffect  = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    sd.AlphaMode   = DXGI_ALPHA_MODE_PREMULTIPLIED;
+    // Use the classic D3D11CreateDeviceAndSwapChain — no DXGI 1.2 alpha modes.
+    // Windowed = TRUE, standard BGRA format. LWA_COLORKEY handles transparency.
+    DXGI_SWAP_CHAIN_DESC sd{};
+    sd.BufferDesc.Width             = static_cast<UINT>(width_);
+    sd.BufferDesc.Height            = static_cast<UINT>(height_);
+    sd.BufferDesc.Format            = DXGI_FORMAT_B8G8R8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator   = 60;
+    sd.BufferDesc.RefreshRate.Denominator = 1;
+    sd.SampleDesc.Count   = 1;
+    sd.SampleDesc.Quality = 0;
+    sd.BufferUsage  = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.BufferCount  = 2;
+    sd.OutputWindow = hwnd_;
+    sd.Windowed     = TRUE;
+    sd.SwapEffect   = DXGI_SWAP_EFFECT_DISCARD;
+    sd.Flags        = 0;
 
-    D3D_FEATURE_LEVEL feature_level;
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-                                   nullptr, 0, D3D11_SDK_VERSION,
-                                   &device_, &feature_level, &ctx_);
-    if (FAILED(hr)) return false;
+    static const D3D_FEATURE_LEVEL kLevels[] = {
+        D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_10_1,
+        D3D_FEATURE_LEVEL_10_0,
+    };
+    D3D_FEATURE_LEVEL feature_level{};
 
-    IDXGIDevice* dxgi_device{};
-    device_->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi_device));
-    IDXGIAdapter* adapter{};
-    dxgi_device->GetAdapter(&adapter);
-    IDXGIFactory2* factory{};
-    adapter->GetParent(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(&factory));
-    dxgi_device->Release(); adapter->Release();
+    IDXGISwapChain* sc{};
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(
+        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        kLevels, _countof(kLevels), D3D11_SDK_VERSION,
+        &sd, &sc, &device_, &feature_level, &ctx_);
 
-    hr = factory->CreateSwapChainForHwnd(device_, hwnd_, &sd, nullptr, nullptr, &swap_chain_);
-    factory->Release();
-    if (FAILED(hr)) return false;
+    if (FAILED(hr)) {
+        // WARP fallback (software rasteriser)
+        hr = D3D11CreateDeviceAndSwapChain(
+            nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+            kLevels, _countof(kLevels), D3D11_SDK_VERSION,
+            &sd, &sc, &device_, &feature_level, &ctx_);
+        if (FAILED(hr)) return false;
+    }
+    swap_chain_ = sc;
 
-    // Build RTV
+    // Build the render target view
     ID3D11Texture2D* back_buf{};
-    swap_chain_->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back_buf));
+    swap_chain_->GetBuffer(0, __uuidof(ID3D11Texture2D),
+                           reinterpret_cast<void**>(&back_buf));
+    if (!back_buf) { swap_chain_->Release(); swap_chain_ = nullptr; return false; }
     device_->CreateRenderTargetView(back_buf, nullptr, &rtv_);
     back_buf->Release();
 
-    // Alpha blending
+    // Standard src-alpha blend — ImGui outputs straight alpha; this is correct.
     D3D11_BLEND_DESC bd{};
     bd.RenderTarget[0] = {
         TRUE,
@@ -112,7 +133,8 @@ bool Overlay::create_device() {
         D3D11_COLOR_WRITE_ENABLE_ALL
     };
     device_->CreateBlendState(&bd, &blend_state_);
-    return true;
+
+    return rtv_ && blend_state_;
 }
 
 void Overlay::destroy_device() {
@@ -129,9 +151,12 @@ void Overlay::resize(int w, int h) {
     swap_chain_->ResizeBuffers(2, static_cast<UINT>(w), static_cast<UINT>(h),
                                DXGI_FORMAT_B8G8R8A8_UNORM, 0);
     ID3D11Texture2D* back_buf{};
-    swap_chain_->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&back_buf));
-    device_->CreateRenderTargetView(back_buf, nullptr, &rtv_);
-    back_buf->Release();
+    swap_chain_->GetBuffer(0, __uuidof(ID3D11Texture2D),
+                           reinterpret_cast<void**>(&back_buf));
+    if (back_buf) {
+        device_->CreateRenderTargetView(back_buf, nullptr, &rtv_);
+        back_buf->Release();
+    }
     width_ = w; height_ = h;
 }
 
@@ -160,7 +185,7 @@ void Overlay::sync_to_target() {
     if (!target_ || !hwnd_) return;
     RECT r{};
     GetWindowRect(target_, &r);
-    int w = r.right - r.left;
+    int w = r.right  - r.left;
     int h = r.bottom - r.top;
     SetWindowPos(hwnd_, HWND_TOPMOST, r.left, r.top, w, h, SWP_NOACTIVATE);
     if (w != width_ || h != height_) resize(w, h);
@@ -171,10 +196,10 @@ void Overlay::begin_frame() {
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
 
-    // Clear to fully transparent
-    float clear[4]{ 0.f, 0.f, 0.f, 0.f };
+    // Clear to magenta — LWA_COLORKEY makes these pixels transparent.
+    // Any pixel ImGui draws will cover this and become visible.
     ctx_->OMSetRenderTargets(1, &rtv_, nullptr);
-    ctx_->ClearRenderTargetView(rtv_, clear);
+    ctx_->ClearRenderTargetView(rtv_, kClearColor);
     float blend_factor[4]{};
     ctx_->OMSetBlendState(blend_state_, blend_factor, 0xFFFFFFFF);
 }
