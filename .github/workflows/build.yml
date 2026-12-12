@@ -1,0 +1,50 @@
+name: Build cs2_cheat
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        working-directory: cs2_cheat
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        working-directory: cs2_cheat
+        run: cmake --build build --config Release
+
+      - name: Upload artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cs2_cheat
+          path: cs2_cheat/build/Release/cs2_cheat.exe
+          retention-days: 7
+
+      - name: Delete old release (if exists)
+        shell: bash
+        run: |
+          gh release delete latest-build --yes 2>/dev/null || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Release with exe
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: "cs2_cheat - Latest Build"
+          body: "Otomatik build. cs2_cheat.exe'yi indir ve çalıştır."
+          files: cs2_cheat/build/Release/cs2_cheat.exe
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
